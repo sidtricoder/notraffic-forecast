@@ -3,6 +3,16 @@
 ML course project (IIIT-Bangalore, Sem 5, Topic 4: Traffic Prediction).
 Goal: forecast **next-hour traffic volume** on westbound I-94 (Minneapolis–St Paul) from past traffic, calendar and weather information, benchmark PCA / Decision Tree / Random Forest / Boosting models, analyse results, and serve predictions through a UI.
 
+## Team: NoTraffic
+
+| Name | Roll No. |
+|---|---|
+| Siddharth Brijesh Tripathi | IMT2024011 |
+| Devaang Rastogi | BT2024031 |
+| Divyanshu Ghosh | IMT2024068 |
+| Romir Gupta | BT2024195 |
+| Sushmit Biswas | BT2024038 |
+
 ## Dataset
 - **Metro Interstate Traffic Volume** — UCI Machine Learning Repository, ID 492
   https://archive.ics.uci.edu/dataset/492/metro+interstate+traffic+volume

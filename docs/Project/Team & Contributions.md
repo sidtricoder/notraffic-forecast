@@ -3,11 +3,12 @@ tags: [project]
 ---
 # Team & Contributions
 
-| Member | Main area | Contributions |
-|---|---|---|
-| | EDA & features | |
-| | Models & benchmarking | |
-| | Analyses (B, E, F) | |
-| | UI & integration | |
+**Team name:** NoTraffic
 
-> Everyone must understand the full pipeline. The viva is individual.
+| Member | Roll No. | Main area | Contributions |
+|---|---|---|---|
+| Siddharth Brijesh Tripathi | IMT2024011 | | |
+| Devaang Rastogi | BT2024031 | | |
+| Divyanshu Ghosh | IMT2024068 | | |
+| Romir Gupta | BT2024195 | | |
+| Sushmit Biswas | BT2024038 | | |
