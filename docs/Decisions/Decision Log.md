@@ -12,5 +12,6 @@ tags: [moc, decision]
 | [[ADR-005 Analyses Selected]] | Analyses B, E, F (C as backup) | 🟡 Proposed | 2026-11-20 |
 | [[ADR-006 UI with Streamlit]] | Build the UI in Streamlit | 🟡 Proposed | 2026-11-20 |
 | [[ADR-007 Docs as Obsidian Vault]] | `docs/` Obsidian vault instead of `reports/` | ✅ Accepted | 2026-11-20 |
+| [[ADR-008 Cleaning Strategy]] | Dedupe, reindex hourly, interpolate gaps ≤ 3 h, flag long gaps and faults | ✅ Accepted | 2026-11-20 |
 
 **Status key:** 🟡 Proposed (suggested, team to confirm) · ✅ Accepted · ❌ Superseded

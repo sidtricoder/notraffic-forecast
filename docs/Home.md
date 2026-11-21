@@ -17,6 +17,9 @@ See [[Decision Log]] for the full list. Every significant choice gets an ADR in 
 - [[Metro Interstate Traffic Volume]]: our dataset
 - [[Datasets Considered]]: alternatives and why they were rejected
 
+## Analysis
+- [[EDA Findings]]
+
 ## Concepts
 - [[Data Leakage]]
 - [[Chronological Split]]

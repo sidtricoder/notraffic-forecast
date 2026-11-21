@@ -24,11 +24,14 @@ source: https://archive.ics.uci.edu/dataset/492/metro+interstate+traffic+volume
 | `traffic_volume` | int | 🎯 **target**, vehicles/hour |
 
 ## Known quirks (verify in EDA)
-- [ ] Duplicate timestamps: the same hour appears with several weather descriptions
-- [ ] Large gap of ~1 year around 2014–2015, plus scattered missing hours
-- [ ] `temp` = 0 K outliers
-- [ ] An extreme `rain_1h` value (~9,800 mm)
-- [ ] Holiday label only on 00:00, so extend it to the whole day
+- [x] Duplicate timestamps: **7,629** extra rows, 0 traffic conflicts
+- [x] Gap 2014-08-08 → 2015-06-11 (7,386 h); 11,976 missing hours in total
+- [x] `temp` = 0 K: **10** rows
+- [x] `rain_1h` = **9,831 mm**: 1 row (2016-07-11)
+- [x] Holiday label only on 00:00 (61 labels), spread to whole days
+- [x] *New:* 18 near-zero daytime hours (suspected faults)
+
+Handled in [[ADR-008 Cleaning Strategy]]. Findings: [[EDA Findings]].
 
 ## Limitations
 Single sensor and single direction. See [[ADR-001 Dataset Choice]].

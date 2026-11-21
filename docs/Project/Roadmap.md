@@ -6,16 +6,17 @@ tags: [project, roadmap]
 ## 1. Setup
 - [x] Project structure, README, requirements
 - [x] Obsidian vault in `docs/`
-- [ ] `git init` and push to GitHub
+- [x] `git init` and push to GitHub (`sidtricoder/notraffic-forecast`)
 - [ ] Assign owners in [[Team & Contributions]]
 - [ ] Confirm 🟡 proposed decisions in [[Decision Log]]
 
 ## 2. EDA & cleaning → `notebooks/01_eda.ipynb`
-- [ ] Download data (`python -m src.data`)
-- [ ] Describe span, frequency, units, types, missingness
-- [ ] Verify quirks in [[Metro Interstate Traffic Volume]] (duplicates, gap, outliers, holidays)
-- [ ] Reindex to a full hourly range; decide gap handling (short gaps: interpolate; long gap: leave out)
-- [ ] Plots: hour-of-day, weekday vs weekend, month/season, weather
+- [x] Download data (`python -m src.data`)
+- [x] Describe span, frequency, units, types, missingness
+- [x] Verify quirks in [[Metro Interstate Traffic Volume]] (duplicates, gap, outliers, holidays)
+- [x] Reindex to a full hourly range; gap handling per [[ADR-008 Cleaning Strategy]]
+- [x] Findings written up in [[EDA Findings]]
+- [x] Plots: hour-of-day, weekday vs weekend, month/season, weather
 
 ## 3. Feature engineering → `src/features.py`
 - [ ] Lags 1, 2, 3, 24, 168 h

@@ -39,7 +39,10 @@ python -m src.data
 ```
 
 ## Reproducing experiments
-_To be filled in as the pipeline is built (see `docs/Project/Roadmap.md`)._
+1. `python -m src.preprocess`: cleans the raw data into `data/processed/metro_clean.csv`
+2. `notebooks/01_eda.ipynb`: EDA (regenerate with `python notebooks/build_eda_nb.py`)
+
+_More steps will be added as the pipeline grows (see `docs/Project/Roadmap.md`)._
 
 ## Documentation
 Open the `docs/` folder as a vault in Obsidian and start from `Home.md`.
