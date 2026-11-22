@@ -8,7 +8,7 @@ tags: [project, roadmap]
 - [x] Obsidian vault in `docs/`
 - [x] `git init` and push to GitHub (`sidtricoder/notraffic-forecast`)
 - [ ] Assign owners in [[Team & Contributions]]
-- [ ] Confirm 🟡 proposed decisions in [[Decision Log]]
+- [x] Confirm 🟡 proposed decisions in [[Decision Log]] (ADR-002 to 005 accepted 2026-11-22)
 
 ## 2. EDA & cleaning → `notebooks/01_eda.ipynb`
 - [x] Download data (`python -m src.data`)
@@ -18,14 +18,19 @@ tags: [project, roadmap]
 - [x] Findings written up in [[EDA Findings]]
 - [x] Plots: hour-of-day, weekday vs weekend, month/season, weather
 
-## 3. Feature engineering → `src/features.py`
-- [ ] Lags 1, 2, 3, 24, 168 h
-- [ ] Rolling mean/std over 3, 6, 24 h (shift first)
-- [ ] Calendar: hour, dow, month, weekend, holiday; sin/cos encodings
-- [ ] Weather per [[ADR-004 Weather Leakage Policy]]
-- [ ] Drop rows with lag windows crossing gaps
+## 3. Feature engineering → `src/features.py` · [[ADR-009 Feature Set]]
+- [x] Lags 1, 2, 3, 24, 168 h
+- [x] Rolling mean/std over 3, 6, 24 h (shift first)
+- [x] Calendar: hour, dow, month, weekend, holiday; sin/cos encodings
+- [x] Weather per [[ADR-004 Weather Leakage Policy]] (previous hour, snow flag)
+- [x] Drop rows with lag windows crossing gaps
+- [x] Leakage tests in `tests/test_features.py` (`python -m pytest tests -q`)
 
-## 4. Split → per [[ADR-003 Chronological Split]]
+## 4. Split → `src/split.py` · per [[ADR-003 Chronological Split]]
+- [x] Train 2012–16 / val 2017 / test 2018, split by target hour
+- [x] Boundary guard: no interpolated gap crosses a split boundary (none on the real data)
+- [x] Save `train` / `val` / `test` + `features.json` (groups for ablation) to `data/processed/`
+- [x] Run on the real data: 25,417 / 8,591 / 6,503 rows, 36 features (see [[ADR-009 Feature Set]])
 
 ## 5. Benchmarking → `notebooks/02_models.ipynb`
 - [ ] Baselines: last hour, same hour last week, hour×dow mean

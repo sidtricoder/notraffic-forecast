@@ -12,6 +12,9 @@ tags: [viva]
 - How did you prevent leakage? → [[Data Leakage]]
 - Why a chronological split instead of a random one? → [[Chronological Split]]
 - Is weather available at prediction time? → [[ADR-004 Weather Leakage Policy]]
+- Why is `hour` of the target hour allowed but `temp` of the target hour isn't? → [[ADR-009 Feature Set]]
+- How do you know no feature uses the target hour? (the scramble-the-future test) → [[ADR-009 Feature Set]]
+- What happens to an interpolated gap on 2016-12-31? → boundary guard, [[ADR-009 Feature Set]]
 
 ## Models
 - How do bagging (Random Forest) and boosting differ?

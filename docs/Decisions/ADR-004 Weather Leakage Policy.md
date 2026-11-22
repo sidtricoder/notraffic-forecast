@@ -1,6 +1,6 @@
 ---
 tags: [decision, leakage]
-status: proposed
+status: accepted
 date: 2026-11-20
 ---
 # ADR-004 Weather Leakage Policy
@@ -13,11 +13,13 @@ Weather columns are **observed** values for the same hour as the traffic. At pre
 2. Use weather at t+1 and call it a "perfect forecast": optimistic, must be stated clearly.
 3. Report both: shows the value of weather forecasts (good for ablation A).
 
-## Decision (proposed)
+## Decision
 Default to **option 1**. Optionally report option 2 as an upper bound.
 
 ## Consequences
 Likely viva question: "Is your weather feature available at prediction time?"
+
+Accepted by the team on 2026-11-22.
 
 ## Related
 [[Data Leakage]] · [[Decision Log]]

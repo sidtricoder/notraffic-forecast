@@ -1,6 +1,6 @@
 ---
 tags: [decision]
-status: proposed
+status: accepted
 date: 2026-11-20
 ---
 # ADR-002 Target and Horizon
@@ -19,6 +19,8 @@ Target = `traffic_volume` (vehicles/hour) at **t+1 hour**, predicted from inform
 ## Consequences
 - Lag-1 feature will dominate; the "same as last hour" baseline will be strong. Models must beat it.
 - Possible extension: also report t+24 to show how performance degrades with horizon.
+
+Accepted by the team on 2026-11-22.
 
 ## Related
 [[Decision Log]] · [[Lag and Rolling Features]]

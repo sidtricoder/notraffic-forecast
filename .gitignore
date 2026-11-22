@@ -7,3 +7,4 @@ models/*
 !models/.gitkeep
 docs/.obsidian/workspace*.json
 .DS_Store
+.pytest_cache/
