@@ -41,6 +41,15 @@ python -m src.data
 ## Reproducing experiments
 1. `python -m src.preprocess`: cleans the raw data into `data/processed/metro_clean.csv`
 2. `notebooks/01_eda.ipynb`: EDA (regenerate with `python notebooks/build_eda_nb.py`)
+3. `python -m src.split`: builds features (`src/features.py`) and the chronological split, saving `data/processed/{train,val,test}.csv` and `features.json`
+4. `python -m pytest tests -q`: leakage and correctness checks for the features and split
+
+Loading a split in a notebook:
+```python
+from src.split import load_split
+X_train, y_train, meta = load_split("train")                  # all 36 features
+X_abl, _, _ = load_split("train", exclude=["weather"])        # ablation by group
+```
 
 _More steps will be added as the pipeline grows (see `docs/Project/Roadmap.md`)._
 

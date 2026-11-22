@@ -1,6 +1,6 @@
 ---
 tags: [decision]
-status: proposed
+status: accepted
 date: 2026-11-20
 ---
 # ADR-003 Chronological Split
@@ -17,8 +17,10 @@ Boundaries live in `src/config.py`.
 
 ## Consequences
 - Never shuffle. Tune only on validation.
-- The 2014–15 gap sits inside train, so drop rows whose lag windows cross it.
+- The 2014–15 gap sits inside train, so drop rows whose lag windows cross it. Implemented in `src/split.py`, see [[ADR-009 Feature Set]].
 - Optional: time-series cross-validation (`TimeSeriesSplit`) on train for robustness.
+
+Accepted by the team on 2026-11-22.
 
 ## Related
 [[Decision Log]] · [[Data Leakage]]

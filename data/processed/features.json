@@ -1,0 +1,109 @@
+{
+  "target": "traffic_volume",
+  "row_convention": "row = target hour T; features use information up to T-1",
+  "feature_groups": {
+    "lags": [
+      "lag_1",
+      "lag_2",
+      "lag_3",
+      "lag_24",
+      "lag_168"
+    ],
+    "rolling": [
+      "roll_mean_3",
+      "roll_std_3",
+      "roll_mean_6",
+      "roll_std_6",
+      "roll_mean_24",
+      "roll_std_24"
+    ],
+    "calendar": [
+      "hour",
+      "dow",
+      "month",
+      "is_weekend",
+      "is_holiday",
+      "hour_sin",
+      "hour_cos",
+      "dow_sin",
+      "dow_cos"
+    ],
+    "weather": [
+      "temp_c_prev",
+      "rain_1h_prev",
+      "snow_1h_prev",
+      "clouds_prev",
+      "wx_prev_clear",
+      "wx_prev_clouds",
+      "wx_prev_drizzle",
+      "wx_prev_fog",
+      "wx_prev_haze",
+      "wx_prev_mist",
+      "wx_prev_rain",
+      "wx_prev_smoke",
+      "wx_prev_snow",
+      "wx_prev_squall",
+      "wx_prev_thunderstorm",
+      "is_snow_prev"
+    ]
+  },
+  "meta_columns": [
+    "target_imputed",
+    "suspect_fault"
+  ],
+  "weather_categories": [
+    "Clear",
+    "Clouds",
+    "Drizzle",
+    "Fog",
+    "Haze",
+    "Mist",
+    "Rain",
+    "Smoke",
+    "Snow",
+    "Squall",
+    "Thunderstorm"
+  ],
+  "boundaries": {
+    "train_end": "2016-12-31 23:00",
+    "val_end": "2017-12-31 23:00"
+  },
+  "boundary_guard_unimputed_runs": [],
+  "rows": {
+    "train": {
+      "rows_in": 37239,
+      "dropped_target_in_gap": 9173,
+      "dropped_window_hits_gap": 2649,
+      "dropped_imputed_target": 0,
+      "rows_out": 25417
+    },
+    "val": {
+      "rows_in": 8760,
+      "dropped_target_in_gap": 26,
+      "dropped_window_hits_gap": 122,
+      "dropped_imputed_target": 21,
+      "rows_out": 8591
+    },
+    "test": {
+      "rows_in": 6552,
+      "dropped_target_in_gap": 6,
+      "dropped_window_hits_gap": 30,
+      "dropped_imputed_target": 13,
+      "rows_out": 6503
+    }
+  },
+  "spans": {
+    "train": [
+      "2012-10-09 09:00:00",
+      "2016-12-31 23:00:00"
+    ],
+    "val": [
+      "2017-01-01 00:00:00",
+      "2017-12-31 23:00:00"
+    ],
+    "test": [
+      "2018-01-01 00:00:00",
+      "2018-09-30 23:00:00"
+    ]
+  }
+}
