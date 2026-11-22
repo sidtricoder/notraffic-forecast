@@ -2,8 +2,6 @@
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
-data/raw/*
-data/processed/*
 !data/**/.gitkeep
 models/*
 !models/.gitkeep
