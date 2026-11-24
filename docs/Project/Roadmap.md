@@ -32,9 +32,12 @@ tags: [project, roadmap]
 - [x] Save `train` / `val` / `test` + `features.json` (groups for ablation) to `data/processed/`
 - [x] Run on the real data: 25,417 / 8,591 / 6,503 rows, 36 features (see [[ADR-009 Feature Set]])
 
-## 5. Benchmarking → `notebooks/02_models.ipynb`
-- [ ] Baselines: last hour, same hour last week, hour×dow mean
-- [ ] Decision Tree, Random Forest, PCA + regressor
+## 5. Benchmarking → one notebook per model, shared protocol in `src/evaluate.py` · [[ADR-010 Evaluation Protocol]]
+- [x] Shared metrics, baselines, selection rule and results table (`src/evaluate.py`, `tests/test_evaluate.py`)
+- [x] Baselines: last hour, same hour last week, hour×dow mean (scored in every model notebook)
+- [x] Decision Tree → `notebooks/02_decision_tree.ipynb` · [[ADR-011 Decision Tree]]: test MAE 153.1 (best baseline 267.2). Target form tuned per [[ADR-012 Target Form]]
+- [ ] Try `target_form` (level vs change) in the Random Forest and boosting grids
+- [ ] Random Forest, PCA + regressor
 - [ ] Boosting: AdaBoost, GradientBoosting, XGBoost, LightGBM, CatBoost
 - [ ] Tune on validation only; one results table (MAE, RMSE, R², MAPE) on test
 - [ ] Save models to `models/`

@@ -42,7 +42,8 @@ python -m src.data
 1. `python -m src.preprocess`: cleans the raw data into `data/processed/metro_clean.csv`
 2. `notebooks/01_eda.ipynb`: EDA (regenerate with `python notebooks/build_eda_nb.py`)
 3. `python -m src.split`: builds features (`src/features.py`) and the chronological split, saving `data/processed/{train,val,test}.csv` and `features.json`
-4. `python -m pytest tests -q`: leakage and correctness checks for the features and split
+4. `python -m pytest tests -q`: leakage and correctness checks for the features, split and evaluation helpers
+5. `notebooks/02_decision_tree.ipynb`: Decision Tree tuning (validation), final fit (train + val) and test evaluation (~1 min). Saves `models/decision_tree.joblib` and appends to `docs/assets/models/results.csv`. Shared code: `src/evaluate.py` (metrics, baselines, results table) and `src/models.py` (`ChangeFromLastHour` target wrapper)
 
 Loading a split in a notebook:
 ```python
