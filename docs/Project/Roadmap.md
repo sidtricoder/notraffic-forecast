@@ -36,8 +36,9 @@ tags: [project, roadmap]
 - [x] Shared metrics, baselines, selection rule and results table (`src/evaluate.py`, `tests/test_evaluate.py`)
 - [x] Baselines: last hour, same hour last week, hour×dow mean (scored in every model notebook)
 - [x] Decision Tree → `notebooks/02_decision_tree.ipynb` · [[ADR-011 Decision Tree]]: test MAE 153.1 (best baseline 267.2). Target form tuned per [[ADR-012 Target Form]]
-- [ ] Try `target_form` (level vs change) in the Random Forest and boosting grids
-- [ ] Random Forest, PCA + regressor
+- [x] Random Forest → `notebooks/03_random_forest.ipynb` · [[ADR-013 Random Forest]]: change-form RF, test MAE 135.7 (best baseline 267.2)
+- [ ] Try `target_form` (level vs change) in the boosting grids
+- [ ] PCA + regressor
 - [ ] Boosting: AdaBoost, GradientBoosting, XGBoost, LightGBM, CatBoost
 - [ ] Tune on validation only; one results table (MAE, RMSE, R², MAPE) on test
 - [ ] Save models to `models/`
@@ -46,6 +47,7 @@ tags: [project, roadmap]
 - [ ] B · [ ] E · [ ] F · [ ] (C backup)
 
 ## 7. UI → per [[ADR-006 UI with Streamlit]]
+- [x] Interactive Streamlit app in `app/app.py` + `src/ui_helpers.py` (live forecast, what-if simulator, benchmarking, error analysis, local SHAP)
 
 ## 8. Report and viva
 - [ ] Write the PDF report from vault notes

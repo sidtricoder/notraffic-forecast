@@ -10,7 +10,7 @@ tags: [moc, decision]
 | [[ADR-003 Chronological Split]] | Train 2012–16 / Val 2017 / Test 2018 | ✅ Accepted | 2026-11-20 |
 | [[ADR-004 Weather Leakage Policy]] | Use previous-hour weather only | ✅ Accepted | 2026-11-20 |
 | [[ADR-005 Analyses Selected]] | Analyses B, E, F (C as backup) | ✅ Accepted | 2026-11-20 |
-| [[ADR-006 UI with Streamlit]] | Build the UI in Streamlit | 🟡 Proposed | 2026-11-20 |
+| [[ADR-006 UI with Streamlit]] | Multi-tab Streamlit UI in `app/app.py` (forecast, What-If, benchmark, errors, SHAP) | ✅ Accepted | 2026-11-25 |
 | [[ADR-007 Docs as Obsidian Vault]] | `docs/` Obsidian vault instead of `reports/` | ✅ Accepted | 2026-11-20 |
 | [[ADR-008 Cleaning Strategy]] | Dedupe, reindex hourly, interpolate gaps ≤ 3 h, flag long gaps and faults | ✅ Accepted | 2026-11-20 |
 | [[ADR-009 Feature Set]] | 36 features (lags, rolling, calendar, prev-hour weather); leakage-safe row filtering | ✅ Accepted | 2026-11-22 |
@@ -18,6 +18,5 @@ tags: [moc, decision]
 | [[ADR-011 Decision Tree]] | Change-form tree, depth 14, leaf 50, all 36 features. Test MAE 153.1 (−43% vs best baseline) | 🟡 Proposed | 2026-11-24 |
 | [[ADR-012 Target Form]] | Target form is tuned; models may learn `traffic_volume − lag_1` and add `lag_1` back (−12% val MAE for the tree) | 🟡 Proposed | 2026-11-24 |
 | [[ADR-013 Random Forest]] | Change-form Random Forest (100 trees, depth 18, leaf 5, max_features 0.33). Test MAE 135.7 (−49.2% vs best baseline) | 🟡 Proposed | 2026-11-25 |
-| [[ADR-013 Random Forest]] | Change-form RF, 100 trees, depth 18, leaf 5, max_features 0.33. Test MAE 135.7 (−49.2% vs best baseline) | 🟡 Proposed | 2026-11-25 |
 
 **Status key:** 🟡 Proposed (suggested, team to confirm) · ✅ Accepted · ❌ Superseded
