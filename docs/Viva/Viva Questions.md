@@ -26,6 +26,7 @@ tags: [viva]
 - What do `max_depth` and `min_samples_leaf` control? How did you choose them? → [[ADR-011 Decision Tree]]
 - Why is a tree's forecast a step function, and why can't it extrapolate?
 - Why does the tree predict the *change* from the last hour? Isn't that just persistence? → [[ADR-012 Target Form]]
+- How does Random Forest reduce variance vs a single Decision Tree? Why does `max_features=0.33` help a forest? What is OOB error? → [[ADR-013 Random Forest]]
 - What does the top split (`hour_sin > 0.92`) mean? Why does the model trail sudden drops by an hour? → [[ADR-011 Decision Tree]]
 - Why refit on train + val before testing? How do you know you never tuned on test?
 
