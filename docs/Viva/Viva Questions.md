@@ -21,10 +21,17 @@ tags: [viva]
 - AdaBoost vs Gradient Boosting vs XGBoost vs LightGBM vs CatBoost?
 - How is PCA used here, and does it help tree models? Why or why not?
 - Why don't tree models need feature scaling?
-- What are the baselines, and did the models beat them?
+- What are the baselines, and did the models beat them? → [[ADR-010 Evaluation Protocol]]
+- How does a regression tree choose a split? Why does an unconstrained tree overfit? → [[Decision Tree]]
+- What do `max_depth` and `min_samples_leaf` control? How did you choose them? → [[ADR-011 Decision Tree]]
+- Why is a tree's forecast a step function, and why can't it extrapolate?
+- Why does the tree predict the *change* from the last hour? Isn't that just persistence? → [[ADR-012 Target Form]]
+- How does Random Forest reduce variance vs a single Decision Tree? Why does `max_features=0.33` help a forest? What is OOB error? → [[ADR-013 Random Forest]]
+- What does the top split (`hour_sin > 0.92`) mean? Why does the model trail sudden drops by an hour? → [[ADR-011 Decision Tree]]
+- Why refit on train + val before testing? How do you know you never tuned on test?
 
 ## Metrics and results
-- MAE vs RMSE vs MAPE: when does each mislead? (MAPE when traffic is near zero at night)
+- MAE vs RMSE vs MAPE: when does each mislead? (MAPE when traffic is near zero at night, so ours skips hours < 100 veh/h) → [[ADR-010 Evaluation Protocol]]
 - Where does the model fail most? Why?
 
 ## Implementation

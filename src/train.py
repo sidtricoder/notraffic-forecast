@@ -144,14 +144,14 @@ def run_model(name: str, data, n_iter: int = N_ITER) -> dict:
     test_pred = pd.read_csv(ppath, index_col=0).iloc[:, 0].to_numpy()
 
     saved = joblib.load(mpath)
-    keys = ["MAE", "RMSE", "R2", "MAPE", "WAPE", "fit_s"]
+    keys = ["MAE", "RMSE", "R2", "MAPE_%", "WAPE", "fit_s"]
     out = {
         "name": name,
         "family": spec["family"],
         "best_params": params,
         "pca_components": _pca_components(saved),
         "n_trials": len(trials),
-        "val": {k: best_res[k] for k in ["MAE", "RMSE", "R2", "MAPE", "WAPE"]},
+        "val": {k: best_res[k] for k in ["MAE", "RMSE", "R2", "MAPE_%", "WAPE"]},
         "test_mean": {k: float(np.mean([r[k] for r in per_seed])) for k in keys},
         "test_std": {k: float(np.std([r[k] for r in per_seed])) for k in keys},
         "test_seeds": per_seed,
@@ -188,7 +188,7 @@ def report() -> pd.DataFrame:
             "model": n, "family": r["family"],
             "val_MAE": r["val"]["MAE"],
             "test_MAE": tm["MAE"], "test_MAE_std": ts["MAE"],
-            "test_RMSE": tm["RMSE"], "test_R2": tm["R2"], "test_MAPE": tm["MAPE"], "test_WAPE": tm["WAPE"],
+            "test_RMSE": tm["RMSE"], "test_R2": tm["R2"], "test_MAPE": tm["MAPE_%"], "test_WAPE": tm["WAPE"],
             "gain_vs_best_baseline": boot.get("mae_gain"), "gain_ci_low": boot.get("ci_low"),
             "gain_ci_high": boot.get("ci_high"), "gain_pct": boot.get("gain_pct"),
             "fit_s": tm["fit_s"], "single_row_ms": r["single_row_ms"], "size_mb": r["size_mb"],

@@ -32,10 +32,16 @@ tags: [project, roadmap]
 - [x] Save `train` / `val` / `test` + `features.json` (groups for ablation) to `data/processed/`
 - [x] Run on the real data: 25,417 / 8,591 / 6,503 rows, 36 features (see [[ADR-009 Feature Set]])
 
-## 5. Benchmarking → `notebooks/02_models.ipynb`
-- [ ] Baselines: last hour, same hour last week, hour×dow mean
-- [ ] Decision Tree, Random Forest, PCA + regressor
-- [ ] Boosting: AdaBoost, GradientBoosting, XGBoost, LightGBM, CatBoost
+## 5. Benchmarking → one notebook per model, shared protocol in `src/evaluate.py` · [[ADR-010 Evaluation Protocol]]
+- [x] Shared metrics, baselines, selection rule and results table (`src/evaluate.py`, `tests/test_evaluate.py`)
+- [x] Baselines: last hour, same hour last week, hour×dow mean (scored in every model notebook)
+- [x] Decision Tree → `notebooks/02_decision_tree.ipynb` · [[ADR-011 Decision Tree]]: test MAE 153.1 (best baseline 267.2). Target form tuned per [[ADR-012 Target Form]]
+- [x] Random Forest → `notebooks/03_random_forest.ipynb` · [[ADR-013 Random Forest]]: change-form RF, test MAE 135.7 (best baseline 267.2)
+- [x] Compare level vs change for AdaBoost.R2 and Gradient Boosting (both selected change)
+- [ ] Compare level vs change in the remaining boosting grids
+- [ ] PCA + regressor
+- [x] AdaBoost.R2 and Gradient Boosting → notebooks 04 and 05, [[ADR-014 Boosting Benchmarks]]
+- [ ] Boosting: XGBoost, LightGBM, CatBoost
 - [ ] Tune on validation only; one results table (MAE, RMSE, R², MAPE) on test
 - [ ] Save models to `models/`
 
@@ -43,6 +49,7 @@ tags: [project, roadmap]
 - [ ] B · [ ] E · [ ] F · [ ] (C backup)
 
 ## 7. UI → per [[ADR-006 UI with Streamlit]]
+- [x] Interactive Streamlit app in `app/app.py` + `src/ui_helpers.py` (live forecast, what-if simulator, benchmarking, error analysis, local SHAP)
 
 ## 8. Report and viva
 - [ ] Write the PDF report from vault notes

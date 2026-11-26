@@ -42,7 +42,11 @@ python -m src.data
 1. `python -m src.preprocess`: cleans the raw data into `data/processed/metro_clean.csv`
 2. `notebooks/01_eda.ipynb`: EDA (regenerate with `python notebooks/build_eda_nb.py`)
 3. `python -m src.split`: builds features (`src/features.py`) and the chronological split, saving `data/processed/{train,val,test}.csv` and `features.json`
-4. `python -m pytest tests -q`: leakage and correctness checks for the features and split
+4. `python -m pytest tests -q`: leakage and correctness checks for the features, split and evaluation helpers
+5. `notebooks/02_decision_tree.ipynb`: Decision Tree tuning (validation), final fit (train + val) and test evaluation (~1 min). Saves `models/decision_tree.joblib` and appends to `docs/assets/models/results.csv`. Shared code: `src/evaluate.py` (metrics, baselines, results table) and `src/models.py` (`ChangeFromLastHour` target wrapper)
+6. `notebooks/03_random_forest.ipynb`: Random Forest tuning (`target_form`, `max_depth`, `min_samples_leaf`, `max_features`, `n_estimators` / OOB sweep), train + val refit, and test evaluation. Saves `models/random_forest.joblib` and updates `docs/assets/models/results.csv`
+7. Run `notebooks/04_adaboost.ipynb` and `notebooks/05_gradient_boosting.ipynb` one at a time. Each compares level and change targets on validation, refits the selected configuration, and writes its tuning grid, test predictions, and metrics under `docs/assets/models/`. The fitted model and metadata go into the local `models/` directory.
+8. `streamlit run app/app.py` launches the forecast, what-if simulator, benchmarking, error analysis, and explainability UI.
 
 Loading a split in a notebook:
 ```python
