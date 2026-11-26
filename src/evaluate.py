@@ -1,20 +1,34 @@
-"""Shared evaluation for every model: metrics, baselines and the results table.
+"""Shared evaluation for every model: metrics, baselines, consistency checks and the results table.
 
 Decisions: docs/Decisions/ADR-010 Evaluation Protocol.md
 
-Every model notebook (decision tree, random forest, PCA, boosting) scores itself
-with the same functions here, so the consolidated table compares like with like.
+Every model (notebooks and the ``src/train.py`` benchmark) scores itself with the
+same functions here, so the consolidated tables compare like with like.
 
-- ``metrics``            MAE, RMSE, R², MAPE (MAPE skips actuals < MAPE_MIN_ACTUAL)
+Metrics
+-------
+- ``metrics``  MAE (primary: tuning and ranking), RMSE, R², MAPE_% and WAPE
+  - MAPE_% skips actuals < MAPE_MIN_ACTUAL (plain MAPE explodes at night)
+  - WAPE = sum|error| / sum(actual), a scale-free alternative that is safe near zero
+
+Baselines (no learning, or a lookup table fitted on the training period)
+---------
 - ``baseline_predictions`` persistence (lag_1), seasonal naive (lag_168), hour x dow mean
-- ``select_config``      pick a hyperparameter row: best validation MAE, ties to the simplest
-- ``save_results``       upsert rows into docs/assets/models/results.csv by (model, split)
-- ``error_by_segment``   MAE by peak / off-peak, weekday / weekend, hour (analysis E)
+- ``BASELINES``            the same three as sklearn estimators, for ``src/train.py``
+
+Tuning, results and error analysis
+----------------------------------
+- ``select_config``         pick a hyperparameter row: best validation MAE, ties to the simplest
+- ``save_results``          upsert rows into docs/assets/models/results.csv by (model, split)
+- ``error_by_segment``      MAE by peak / off-peak, weekday / weekend, hour (from feature columns)
+- ``segment_mae``           MAE by period / daytype / month (from the datetime index)
+- ``bootstrap_improvement`` day-block bootstrap CI of the MAE gain over a baseline
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from sklearn.base import BaseEstimator, RegressorMixin
 
 from src.config import ROOT
 
@@ -25,7 +39,7 @@ RESULTS_CSV = RESULTS_DIR / "results.csv"
 # MAPE is computed only on hours with at least this many vehicles (ADR-010).
 MAPE_MIN_ACTUAL = 100.0
 
-# Weekday rush hours from EDA Findings (peaks ~07:00 and ~16:00), non-holiday only.
+# Weekday rush hours from EDA Findings (peaks ~07:00 and ~16:00).
 PEAK_HOURS = (6, 7, 8, 9, 15, 16, 17, 18)
 
 METRIC_COLS = ["MAE", "RMSE", "R2", "MAPE_%"]
@@ -47,6 +61,7 @@ def metrics(y_true, y_pred, mape_min_actual: float = MAPE_MIN_ACTUAL) -> dict:
         "RMSE": float(np.sqrt(np.mean(err**2))),
         "R2": 1 - ss_res / ss_tot if ss_tot > 0 else float("nan"),
         "MAPE_%": mape,
+        "WAPE": float(np.abs(err).sum() / np.abs(y).sum() * 100),
         "n": int(len(y)),
     }
 
@@ -69,6 +84,40 @@ def baseline_predictions(X_train: pd.DataFrame, y_train: pd.Series, X: pd.DataFr
         "seasonal_naive": X["lag_168"].to_numpy(dtype=float),
         "hour_dow_mean": hd,
     }
+
+
+class LagBaseline(BaseEstimator, RegressorMixin):
+    """Predict a lag column as-is (no fitting)."""
+
+    def __init__(self, column: str = "lag_1"):
+        self.column = column
+
+    def fit(self, X, y=None):
+        return self
+
+    def predict(self, X):
+        return X[self.column].to_numpy(float)
+
+
+class HourDowMean(BaseEstimator, RegressorMixin):
+    """Mean target per (hour, weekday) cell, learnt on the fitting period only."""
+
+    def fit(self, X, y):
+        df = pd.DataFrame({"hour": X["hour"].to_numpy(), "dow": X["dow"].to_numpy(), "y": np.asarray(y)})
+        self.table_ = df.groupby(["hour", "dow"])["y"].mean()
+        self.fallback_ = float(np.mean(y))
+        return self
+
+    def predict(self, X):
+        keys = pd.MultiIndex.from_arrays([X["hour"].to_numpy(), X["dow"].to_numpy()])
+        return self.table_.reindex(keys).fillna(self.fallback_).to_numpy(float)
+
+
+BASELINES = {
+    "last_hour": lambda: LagBaseline("lag_1"),
+    "same_hour_last_week": lambda: LagBaseline("lag_168"),
+    "hour_dow_mean": HourDowMean,
+}
 
 
 # ---------------------------------------------------------------- tuning
@@ -111,7 +160,7 @@ def save_results(rows: list[dict], path=RESULTS_CSV) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- error analysis
 def segments(X: pd.DataFrame) -> pd.DataFrame:
-    """Peak / off-peak and weekday / weekend labels for each row."""
+    """Peak / off-peak and weekday / weekend / holiday labels from feature columns."""
     weekday = (X["is_weekend"] == 0) & (X["is_holiday"] == 0)
     peak = weekday & X["hour"].isin(PEAK_HOURS)
     return pd.DataFrame(
@@ -132,3 +181,49 @@ def error_by_segment(X: pd.DataFrame, y_true, y_pred, by: str) -> pd.DataFrame:
     df = pd.DataFrame({by: seg.to_numpy(), "abs": np.abs(err), "sq": err**2})
     out = df.groupby(by).agg(MAE=("abs", "mean"), RMSE=("sq", lambda s: float(np.sqrt(s.mean()))), n=("abs", "size"))
     return out
+
+
+def segment_labels(index: pd.DatetimeIndex) -> pd.DataFrame:
+    """Peak / off-peak, weekday / weekend and month for each target hour (from the index)."""
+    weekend = index.dayofweek >= 5
+    peak = (~weekend) & index.hour.isin(PEAK_HOURS)
+    return pd.DataFrame(
+        {
+            "period": np.where(peak, "peak", "off-peak"),
+            "daytype": np.where(weekend, "weekend", "weekday"),
+            "month": index.strftime("%Y-%m"),
+        },
+        index=index,
+    )
+
+
+def segment_mae(y_true: pd.Series, y_pred, by: str) -> pd.Series:
+    seg = segment_labels(y_true.index)[by]
+    err = (y_true - np.asarray(y_pred, float)).abs()
+    return err.groupby(seg.to_numpy()).mean()
+
+
+def bootstrap_improvement(y_true: pd.Series, pred_model, pred_base, n_boot: int = 1000, seed: int = 0) -> dict:
+    """Day-block bootstrap of MAE(base) - MAE(model).
+
+    Hours in one day are strongly correlated, so whole days are resampled.
+    Positive = the model is better. Returns the point estimate and a 95% interval.
+    """
+    rng = np.random.default_rng(seed)
+    e_m = (y_true - np.asarray(pred_model, float)).abs()
+    e_b = (y_true - np.asarray(pred_base, float)).abs()
+    day = y_true.index.normalize()
+    daily = pd.DataFrame({"m": e_m.to_numpy(), "b": e_b.to_numpy(), "n": 1}, index=day).groupby(level=0).sum()
+    m, b, n = (daily[c].to_numpy() for c in ("m", "b", "n"))
+    idx = rng.integers(0, len(daily), size=(n_boot, len(daily)))
+    diffs = b[idx].sum(1) / n[idx].sum(1) - m[idx].sum(1) / n[idx].sum(1)
+    point = b.sum() / n.sum() - m.sum() / n.sum()
+    lo, hi = np.percentile(diffs, [2.5, 97.5])
+    base_mae = b.sum() / n.sum()
+    return {
+        "mae_gain": float(point),
+        "ci_low": float(lo),
+        "ci_high": float(hi),
+        "gain_pct": float(point / base_mae * 100),
+        "n_days": int(len(daily)),
+    }

@@ -1,4 +1,4 @@
-"""Checks for src/evaluate.py (shared metrics, baselines, results table).
+"""Checks for src/evaluate.py (metrics, baselines, results table, bootstrap) and the model registry.
 
 Run:  python -m pytest tests -q
 """
@@ -7,10 +7,12 @@ import pandas as pd
 import pytest
 
 from src.evaluate import (
-    MAPE_MIN_ACTUAL, baseline_predictions, error_by_segment, metrics, save_results, select_config,
+    BASELINES, MAPE_MIN_ACTUAL, HourDowMean, LagBaseline, baseline_predictions, bootstrap_improvement,
+    error_by_segment, metrics, save_results, segment_labels, select_config,
 )
 
 
+# ---------------------------------------------------------------- metrics
 def test_metrics_known_values():
     y = np.array([100.0, 200.0, 300.0, 400.0])
     p = np.array([110.0, 190.0, 330.0, 400.0])
@@ -19,7 +21,15 @@ def test_metrics_known_values():
     assert m["RMSE"] == pytest.approx(np.sqrt((100 + 100 + 900 + 0) / 4))
     assert m["MAPE_%"] == pytest.approx((10 / 100 + 10 / 200 + 30 / 300 + 0) / 4 * 100)
     assert m["R2"] == pytest.approx(1 - 1100 / 50000)
+    assert m["WAPE"] == pytest.approx(50 / 1000 * 100)
     assert m["n"] == 4
+
+
+def test_mape_and_wape_with_small_actuals():
+    m = metrics([100, 200, 50], [110, 180, 0])
+    # MAPE ignores the 50 veh/h hour (below MAPE_MIN_ACTUAL); WAPE keeps it
+    assert m["MAPE_%"] == pytest.approx((10 / 100 + 20 / 200) / 2 * 100)
+    assert m["WAPE"] == pytest.approx(80 / 350 * 100)
 
 
 def test_mape_skips_small_actuals():
@@ -33,6 +43,7 @@ def test_metrics_shape_mismatch():
         metrics([1, 2, 3], [1, 2])
 
 
+# ---------------------------------------------------------------- baselines
 def _frame(hours, dows, lag1, lag168, weekend=None, holiday=None):
     n = len(hours)
     return pd.DataFrame({
@@ -40,6 +51,14 @@ def _frame(hours, dows, lag1, lag168, weekend=None, holiday=None):
         "is_weekend": weekend if weekend is not None else [0] * n,
         "is_holiday": holiday if holiday is not None else [0] * n,
     })
+
+
+def _hourly_frame(n=24 * 21):
+    idx = pd.date_range("2017-01-02", periods=n, freq="h")
+    y = pd.Series(np.arange(n, dtype=float), index=idx)
+    X = pd.DataFrame({"lag_1": y.shift(1).bfill(), "lag_168": y.shift(168).bfill(),
+                      "hour": idx.hour, "dow": idx.dayofweek}, index=idx)
+    return X, y
 
 
 def test_baselines():
@@ -53,6 +72,25 @@ def test_baselines():
     np.testing.assert_allclose(b["hour_dow_mean"], [200, 50, 150])
 
 
+def test_lag_baselines_return_lag_columns():
+    X, y = _hourly_frame()
+    np.testing.assert_array_equal(BASELINES["last_hour"]().fit(X, y).predict(X), X["lag_1"])
+    np.testing.assert_array_equal(BASELINES["same_hour_last_week"]().fit(X, y).predict(X), X["lag_168"])
+    assert isinstance(BASELINES["last_hour"](), LagBaseline)
+
+
+def test_hour_dow_mean_is_cell_average():
+    X, y = _hourly_frame()
+    m = HourDowMean().fit(X, y)
+    t = X.index[30]
+    cell = (X["hour"] == t.hour) & (X["dow"] == t.dayofweek)
+    assert m.predict(X.loc[[t]])[0] == pytest.approx(y[cell].mean())
+    # unseen cell falls back to the overall mean
+    Xn = X.iloc[[0]].assign(hour=99)
+    assert m.predict(Xn)[0] == pytest.approx(y.mean())
+
+
+# ---------------------------------------------------------------- tuning and results table
 def test_select_config_prefers_simpler_within_tolerance():
     grid = pd.DataFrame({
         "max_depth": [20, 8, 6], "min_samples_leaf": [1, 20, 50],
@@ -72,6 +110,7 @@ def test_save_results_upserts(tmp_path):
     assert out.loc[out["model"] == "a", "MAE"].item() == 0.5
 
 
+# ---------------------------------------------------------------- error analysis
 def test_error_by_segment_peak_only_on_working_days():
     X = _frame([7, 7, 7, 3], [0, 5, 2, 0], [0] * 4, [0] * 4, weekend=[0, 1, 0, 0], holiday=[0, 0, 1, 0])
     y = np.array([100.0, 100.0, 100.0, 100.0])
@@ -79,3 +118,36 @@ def test_error_by_segment_peak_only_on_working_days():
     out = error_by_segment(X, y, p, by="period")
     assert out.loc["peak", "n"] == 1 and out.loc["peak", "MAE"] == pytest.approx(10)
     assert out.loc["off-peak", "n"] == 3
+
+
+def test_segment_labels():
+    idx = pd.DatetimeIndex(["2017-01-02 07:00", "2017-01-02 12:00", "2017-01-07 07:00"])  # Mon, Mon, Sat
+    s = segment_labels(idx)
+    assert list(s["period"]) == ["peak", "off-peak", "off-peak"]
+    assert list(s["daytype"]) == ["weekday", "weekday", "weekend"]
+
+
+def test_bootstrap_sign_and_interval():
+    X, y = _hourly_frame()
+    good, bad = y + 10, y + 50
+    r = bootstrap_improvement(y, good, bad, n_boot=200)
+    assert r["mae_gain"] == pytest.approx(40)
+    assert r["ci_low"] <= 40 <= r["ci_high"]
+    assert r["n_days"] == 21
+
+
+# ---------------------------------------------------------------- model registry
+def test_every_registered_model_fits():
+    from src.models import MODELS
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame(rng.normal(size=(200, 30)), columns=[f"f{i}" for i in range(30)])
+    y = X["f0"] * 3 + rng.normal(size=200)
+    for name, spec in MODELS.items():
+        params = {k: v[0] for k, v in spec["space"].items()}
+        if name.startswith("pca"):
+            params["n_components"] = 5
+        for k in ("n_estimators", "iterations"):
+            if k in params:
+                params[k] = 10
+        pred = spec["build"](params, 0).fit(X, y).predict(X)
+        assert pred.shape == (200,), name
