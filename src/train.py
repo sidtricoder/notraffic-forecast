@@ -217,7 +217,7 @@ def report() -> pd.DataFrame:
             f"| `{r.model}` | {r.family} | {f(r.val_MAE)} | {f(r.test_MAE)}{std} | {f(r.test_RMSE)} | {f(r.test_R2, 3)} | "
             f"{f(r.test_MAPE)} | {f(r.test_WAPE)} | {gain} | {f(r.fit_s)} | {f(r.single_row_ms, 2)} | {f(r.size_mb, 2)} |"
         )
-    (RESULTS / "benchmark.md").write_text("\n".join(lines) + "\n")
+    (RESULTS / "benchmark.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return table
 

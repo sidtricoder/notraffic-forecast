@@ -83,7 +83,7 @@ def make_datasets(clean: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], dict]:
     clean, crossing = guard_boundaries(clean)
     cats = train_weather_categories(clean)
     frame, groups = build_features(clean, cats)
-    labels = assign_split(frame.index)
+    labels = assign_split(pd.DatetimeIndex(frame.index))
 
     out, reports = {}, {}
     for name in SPLITS:
