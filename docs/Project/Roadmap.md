@@ -37,9 +37,11 @@ tags: [project, roadmap]
 - [x] Baselines: last hour, same hour last week, hour×dow mean (scored in every model notebook)
 - [x] Decision Tree → `notebooks/02_decision_tree.ipynb` · [[ADR-011 Decision Tree]]: test MAE 153.1 (best baseline 267.2). Target form tuned per [[ADR-012 Target Form]]
 - [x] Random Forest → `notebooks/03_random_forest.ipynb` · [[ADR-013 Random Forest]]: change-form RF, test MAE 135.7 (best baseline 267.2)
-- [ ] Try `target_form` (level vs change) in the boosting grids
+- [x] Compare level vs change for AdaBoost.R2 and Gradient Boosting (both selected change)
+- [ ] Compare level vs change in the remaining boosting grids
 - [ ] PCA + regressor
-- [ ] Boosting: AdaBoost, GradientBoosting, XGBoost, LightGBM, CatBoost
+- [x] AdaBoost.R2 and Gradient Boosting → notebooks 04 and 05, [[ADR-014 Boosting Benchmarks]]
+- [ ] Boosting: XGBoost, LightGBM, CatBoost
 - [ ] Tune on validation only; one results table (MAE, RMSE, R², MAPE) on test
 - [ ] Save models to `models/`
 

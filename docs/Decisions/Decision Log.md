@@ -18,5 +18,6 @@ tags: [moc, decision]
 | [[ADR-011 Decision Tree]] | Change-form tree, depth 14, leaf 50, all 36 features. Test MAE 153.1 (−43% vs best baseline) | 🟡 Proposed | 2026-11-24 |
 | [[ADR-012 Target Form]] | Target form is tuned; models may learn `traffic_volume − lag_1` and add `lag_1` back (−12% val MAE for the tree) | 🟡 Proposed | 2026-11-24 |
 | [[ADR-013 Random Forest]] | Change-form Random Forest (100 trees, depth 18, leaf 5, max_features 0.33). Test MAE 135.7 (−49.2% vs best baseline) | 🟡 Proposed | 2026-11-25 |
+| [[ADR-014 Boosting Benchmarks]] | AdaBoost.R2 and Gradient Boosting both select change on validation. Test MAE 212.85 and 152.77 veh/h. | 🟡 Proposed | 2026-11-26 |
 
 **Status key:** 🟡 Proposed (suggested, team to confirm) · ✅ Accepted · ❌ Superseded
