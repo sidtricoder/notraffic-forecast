@@ -14,6 +14,7 @@ from src.ui_helpers import (
     compute_single_shap,
     discover_models,
     infer_weather_main,
+    linear_effective_weights,
     load_weather_categories,
 )
 
@@ -60,3 +61,44 @@ def test_build_segment_comparison():
     assert "Toy Model" in seg.columns
     assert "Baseline: Persistence" in seg.columns
     assert set(seg.index) == {"peak", "off-peak"}
+
+
+def _pca_linear_fit(seed=0):
+    from src.models import MODELS
+
+    rng = np.random.default_rng(seed)
+    X = pd.DataFrame(rng.normal(loc=50, scale=20, size=(300, 8)), columns=[f"f{i}" for i in range(8)])
+    X["lag_1"] = rng.uniform(500, 5000, 300)
+    y = 0.8 * X["lag_1"] + 5 * X["f0"] - 3 * X["f1"] + rng.normal(0, 10, 300)
+    return MODELS["pca_linear"]["build"]({"n_components": 5}, 0), X, y
+
+
+def test_linear_shap_is_exact_for_pca_pipeline():
+    model, X, y = _pca_linear_fit()
+    model.fit(X, y)
+    for i in (0, 17, 250):
+        row = X.iloc[[i]]
+        df, base, is_change = compute_single_shap(model, row)
+        assert not is_change
+        assert np.isclose(base + df["shap_value"].sum(), model.predict(row)[0])
+    # base value = prediction at the training mean
+    assert np.isclose(base, model.predict(X.mean().to_frame().T)[0])
+    assert set(df["feature"]) == set(X.columns)
+
+
+def test_linear_shap_with_change_target():
+    pipe, X, y = _pca_linear_fit(1)
+    model = ChangeFromLastHour(pipe).fit(X, y)
+    row = X.iloc[[3]]
+    df, base, is_change = compute_single_shap(model, row)
+    assert is_change
+    assert np.isclose(row["lag_1"].iloc[0] + base + df["shap_value"].sum(), model.predict(row)[0])
+
+
+def test_linear_effective_weights_match_pipeline():
+    model, X, y = _pca_linear_fit(2)
+    model.fit(X, y)
+    lin = linear_effective_weights(model)
+    intercept = model.predict(X.iloc[[0]])[0] - lin["weights"] @ X.iloc[0].to_numpy()
+    np.testing.assert_allclose(X.to_numpy() @ lin["weights"] + intercept, model.predict(X))
+    assert linear_effective_weights(DecisionTreeRegressor().fit(X, y)) is None

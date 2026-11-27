@@ -15,6 +15,7 @@ Baselines (no learning, or a lookup table fitted on the training period)
 ---------
 - ``baseline_predictions`` persistence (lag_1), seasonal naive (lag_168), hour x dow mean
 - ``BASELINES``            the same three as sklearn estimators, for ``src/train.py``
+                           (same names, so both pipelines write one row per baseline)
 
 Tuning, results and error analysis
 ----------------------------------
@@ -114,8 +115,8 @@ class HourDowMean(BaseEstimator, RegressorMixin):
 
 
 BASELINES = {
-    "last_hour": lambda: LagBaseline("lag_1"),
-    "same_hour_last_week": lambda: LagBaseline("lag_168"),
+    "persistence": lambda: LagBaseline("lag_1"),
+    "seasonal_naive": lambda: LagBaseline("lag_168"),
     "hour_dow_mean": HourDowMean,
 }
 

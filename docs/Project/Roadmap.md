@@ -34,12 +34,12 @@ tags: [project, roadmap]
 
 ## 5. Benchmarking → one notebook per model, shared protocol in `src/evaluate.py` · [[ADR-010 Evaluation Protocol]]
 - [x] Shared metrics, baselines, selection rule and results table (`src/evaluate.py`, `tests/test_evaluate.py`)
-- [x] Baselines: last hour, same hour last week, hour×dow mean (scored in every model notebook)
+- [x] Baselines: persistence (last hour), seasonal naive (same hour last week), hour×dow mean (same names in the notebooks and `src/train.py`)
 - [x] Decision Tree → `notebooks/02_decision_tree.ipynb` · [[ADR-011 Decision Tree]]: test MAE 153.1 (best baseline 267.2). Target form tuned per [[ADR-012 Target Form]]
 - [x] Random Forest → `notebooks/03_random_forest.ipynb` · [[ADR-013 Random Forest]]: change-form RF, test MAE 135.7 (best baseline 267.2)
 - [x] Compare level vs change for AdaBoost.R2 and Gradient Boosting (both selected change)
 - [ ] Compare level vs change in the remaining boosting grids
-- [ ] PCA + regressor
+- [x] PCA + regressor → `python -m src.train --models linear pca_linear` · [[ADR-015 PCA Linear Regression]]: 27 components, test MAE 293.7 (does not beat the best baseline 267.2); exported to the dashboard
 - [x] AdaBoost.R2 and Gradient Boosting → notebooks 04 and 05, [[ADR-014 Boosting Benchmarks]]
 - [ ] Boosting: XGBoost, LightGBM, CatBoost
 - [ ] Tune on validation only; one results table (MAE, RMSE, R², MAPE) on test

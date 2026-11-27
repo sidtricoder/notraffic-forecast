@@ -16,6 +16,10 @@ For each model:
 Baselines go through the same path (nothing to tune).
 ``--report`` builds ``results/benchmark.csv`` / ``benchmark.md`` and ``results/segments.csv``,
 including a day-block bootstrap of each model's gain over the best baseline.
+It also exports every non-baseline model in the formats the notebooks write for the
+Streamlit app (``export_dashboard``): rows in ``docs/assets/models/results.csv``,
+``docs/assets/models/predictions/<name>_test.csv`` and ``models/<name>.json``.
+Baselines are not exported; the model notebooks already write identical baseline rows.
 
 Run:
     python -m src.train                    # everything, then the report
@@ -32,9 +36,12 @@ import warnings
 import joblib
 import numpy as np
 import pandas as pd
+import sklearn
+from sklearn.exceptions import InconsistentVersionWarning
 from sklearn.model_selection import ParameterSampler
 
-from src.config import MODELS_DIR, RANDOM_STATE, ROOT
+from src import evaluate as ev
+from src.config import MODELS_DIR, RANDOM_STATE, ROOT, TARGET
 from src.evaluate import BASELINES, bootstrap_improvement, metrics, segment_mae
 from src.models import MODELS
 from src.split import load_split
@@ -172,6 +179,58 @@ def run_model(name: str, data, n_iter: int = N_ITER) -> dict:
 ALL = [f"baseline_{b}" for b in BASELINES] + list(MODELS)
 
 
+def export_dashboard(name: str, results_dir=None, preds_dir=None, models_dir=None, dashboard_dir=None) -> dict:
+    """Write one benchmarked model in the dashboard's formats (same as ``src/boosting.py``).
+
+    Reads ``results/<name>.json`` and ``results/preds/<name>.csv`` (nothing is refitted) and writes
+    - val + test rows into ``docs/assets/models/results.csv`` (upsert by model and split)
+    - ``docs/assets/models/predictions/<name>_test.csv`` (date_time, actual, pred)
+    - ``models/<name>.json`` metadata next to ``models/<name>.joblib`` (features, params, metrics, efficiency)
+    """
+    results_dir = results_dir or RESULTS
+    preds_dir = preds_dir or PREDS
+    models_dir = models_dir or MODELS_DIR
+    dashboard_dir = dashboard_dir or ev.RESULTS_DIR
+
+    r = json.loads((results_dir / f"{name}.json").read_text())
+    p = pd.read_csv(preds_dir / f"{name}.csv", index_col=0, parse_dates=True)
+    val, test = p[p["split"] == "val"], p[p["split"] == "test"]
+    model_path = models_dir / f"{name}.joblib"
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = joblib.load(model_path)
+    # record the scikit-learn version that trained the model, not the one exporting it
+    trained_with = next((w.message.original_sklearn_version for w in caught
+                         if isinstance(w.message, InconsistentVersionWarning)), sklearn.__version__)
+
+    options = {**r["best_params"], "target_form": "level"}
+    if r.get("pca_components") is not None:
+        options["pca_components"] = r["pca_components"]
+    fit_s = r["test_mean"]["fit_s"]
+    predict_s = r["batch_ms_per_row"] * len(test) / 1000
+    val_row = ev.result_row(name, "val", val["y"], val["pred"], trained_on="train", **options)
+    test_row = ev.result_row(name, "test", test["y"], test["pred"], trained_on="train+val",
+                             fit_s=fit_s, predict_s=predict_s, **options)
+    ev.save_results([val_row, test_row], dashboard_dir / "results.csv")
+
+    pred_dir = dashboard_dir / "predictions"
+    pred_dir.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"actual": test["y"], "pred": test["pred"]}).rename_axis("date_time").to_csv(
+        pred_dir / f"{name}_test.csv")
+
+    features = getattr(model, "feature_names_in_", None)
+    meta = {
+        "model": name, "family": r["family"], "target_form": "level", "target": TARGET,
+        "features": [str(f) for f in features] if features is not None else None,
+        "trained_on": "train+val", "params": r["best_params"],
+        "pca_components": r.get("pca_components"), "sklearn_version": trained_with,
+        "metrics": {row["split"]: {k: row[k] for k in ev.METRIC_COLS} for row in (val_row, test_row)},
+        "efficiency": {"fit_s": fit_s, "predict_s": predict_s, "size_bytes": model_path.stat().st_size},
+    }
+    model_path.with_suffix(".json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
+
+
 def report() -> pd.DataFrame:
     res = {n: json.loads((RESULTS / f"{n}.json").read_text()) for n in ALL if (RESULTS / f"{n}.json").exists()}
     preds = {n: pd.read_csv(PREDS / f"{n}.csv", index_col=0, parse_dates=True) for n in res}
@@ -219,6 +278,10 @@ def report() -> pd.DataFrame:
         )
     (RESULTS / "benchmark.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
+    for n in res:
+        if not n.startswith("baseline_"):
+            export_dashboard(n)
+            print(f"exported {n} to the dashboard (results.csv, predictions/, models/{n}.json)")
     return table
 
 
