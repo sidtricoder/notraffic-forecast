@@ -31,6 +31,7 @@ from src.ui_helpers import (
     discover_models,
     display_model_name,
     infer_weather_main,
+    linear_effective_weights,
     load_results_table,
     load_test_predictions,
     load_weather_categories,
@@ -431,11 +432,20 @@ with tab_explain:
         c_glob, c_loc = st.columns(2)
         with c_glob:
             st.markdown("#### Global Feature Importance (Top 15)")
+            linear = linear_effective_weights(inner)
             if hasattr(inner, "feature_importances_"):
+                importance, imp_title = inner.feature_importances_, "Impurity-based Feature Importance"
+            elif linear is not None:
+                # |weight x training std| = traffic change for a one-std move in the feature
+                importance = np.abs(linear["weights"] * linear["scale"])
+                imp_title = "Standardised Linear Effect (|veh/h| per 1 std of the feature)"
+            else:
+                importance = None
+            if importance is not None:
                 imp = pd.DataFrame(
                     {
                         "feature": list(X_split.columns),
-                        "importance": inner.feature_importances_,
+                        "importance": importance,
                         "group": [group_of.get(c, "other") for c in X_split.columns],
                     }
                 ).sort_values("importance", ascending=False).head(15)
@@ -445,10 +455,15 @@ with tab_explain:
                     y="feature",
                     color="group",
                     orientation="h",
-                    title="Impurity-based Feature Importance",
+                    title=imp_title,
                 )
                 fig_imp.update_layout(height=460)
                 st.plotly_chart(fig_imp, width="stretch")
+                if linear is not None and "pca" in getattr(inner, "named_steps", {}):
+                    st.caption(
+                        "PCA + Linear Regression: the regression is fitted on principal components; the "
+                        "weights shown are those components mapped back onto the original features."
+                    )
             else:
                 st.info("This estimator does not expose `feature_importances_`.")
 
@@ -474,4 +489,11 @@ with tab_explain:
                     f"Because this model uses `ChangeFromLastHour`, SHAP explains the predicted **change** from "
                     f"`lag_1` ({row['lag_1']:,.0f} veh/h). Base change = `{base_val:+.1f}` veh/h; "
                     f"`lag_1 + base + sum(SHAP)` = `{model_preds[selected_key]:,.1f}` veh/h."
+                )
+            elif np.isfinite(base_val):
+                st.caption(
+                    f"Base value = `{base_val:,.1f}` veh/h; `base + sum(SHAP)` = "
+                    f"`{model_preds[selected_key]:,.1f}` veh/h."
+                    + (" Linear model: exact contributions relative to the training mean."
+                       if linear is not None else "")
                 )

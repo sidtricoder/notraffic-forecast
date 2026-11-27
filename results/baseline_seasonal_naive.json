@@ -1,5 +1,5 @@
 {
-  "name": "baseline_same_hour_last_week",
+  "name": "baseline_seasonal_naive",
   "family": "Baseline",
   "best_params": {},
   "pca_components": null,

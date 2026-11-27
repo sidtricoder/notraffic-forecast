@@ -1,5 +1,5 @@
 {
-  "name": "baseline_last_hour",
+  "name": "baseline_persistence",
   "family": "Baseline",
   "best_params": {},
   "pca_components": null,
