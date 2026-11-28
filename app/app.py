@@ -469,31 +469,41 @@ with tab_explain:
 
         with c_loc:
             st.markdown(f"#### Local SHAP Drivers for `{ts:%Y-%m-%d %H:00}`")
-            with st.spinner("Computing SHAP values..."):
-                shap_df, base_val, is_change = get_cached_shap(selected_key, split_name, str(ts), X_row)
-            top_shap = shap_df.head(12).copy()
-            top_shap["label"] = top_shap.apply(lambda r: f"{r['feature']} = {r['value']:.2g}", axis=1)
-            fig_shap = px.bar(
-                top_shap[::-1],
-                x="shap_value",
-                y="label",
-                color=top_shap[::-1]["shap_value"] > 0,
-                color_discrete_map={True: "#d62728", False: "#1f77b4"},
-                orientation="h",
-                title="Feature Push (+ increases forecast, − decreases)",
-            )
-            fig_shap.update_layout(showlegend=False, height=460, xaxis_title="SHAP contribution (veh/h)")
-            st.plotly_chart(fig_shap, width="stretch")
-            if is_change and np.isfinite(base_val):
-                st.caption(
-                    f"Because this model uses `ChangeFromLastHour`, SHAP explains the predicted **change** from "
-                    f"`lag_1` ({row['lag_1']:,.0f} veh/h). Base change = `{base_val:+.1f}` veh/h; "
-                    f"`lag_1 + base + sum(SHAP)` = `{model_preds[selected_key]:,.1f}` veh/h."
+            try:
+                with st.spinner("Computing SHAP values..."):
+                    shap_df, base_val, is_change = get_cached_shap(selected_key, split_name, str(ts), X_row)
+                contribution_sum = float(shap_df["shap_value"].sum())
+                reconstructed = base_val + contribution_sum
+                predicted_target = float(inner.predict(X_row)[0])
+                if not np.isfinite(reconstructed) or not np.isclose(reconstructed, predicted_target, rtol=1e-4, atol=1e-3):
+                    raise ValueError("Local contributions do not reconstruct the estimator output")
+            except Exception as exc:
+                st.info(f"Local explanation unavailable: {exc}. Global feature importance remains available where supported.")
+            else:
+                top_shap = shap_df.head(12).copy()
+                top_shap["label"] = top_shap.apply(lambda r: f"{r['feature']} = {r['value']:.2g}", axis=1)
+                fig_shap = px.bar(
+                    top_shap[::-1], x="shap_value", y="label",
+                    color=top_shap[::-1]["shap_value"] > 0,
+                    color_discrete_map={True: "#d62728", False: "#1f77b4"}, orientation="h",
+                    title="Local contributions to predicted change" if is_change else "Local contributions to traffic level",
                 )
-            elif np.isfinite(base_val):
-                st.caption(
-                    f"Base value = `{base_val:,.1f}` veh/h; `base + sum(SHAP)` = "
-                    f"`{model_preds[selected_key]:,.1f}` veh/h."
-                    + (" Linear model: exact contributions relative to the training mean."
-                       if linear is not None else "")
-                )
+                fig_shap.update_layout(showlegend=False, height=460, xaxis_title="Contribution (veh/h)")
+                st.plotly_chart(fig_shap, width="stretch")
+                if is_change:
+                    anchor = float(X_row[chosen["model"].anchor].iloc[0])
+                    raw_forecast = anchor + reconstructed
+                    final_forecast = max(0.0, raw_forecast)
+                    st.caption(
+                        f"SHAP explains the change: base `{base_val:+.1f}` + contribution sum `{contribution_sum:+.1f}` "
+                        f"= `{reconstructed:+.1f}` veh/h. Anchor `{anchor:.1f}` + change = raw forecast `{raw_forecast:.1f}`; "
+                        f"max(0, raw forecast) = `{final_forecast:.1f}` veh/h. "
+                        f"Model prediction on this row: `{float(chosen['model'].predict(X_row)[0]):.1f}` veh/h."
+                    )
+                else:
+                    st.caption(
+                        f"Base `{base_val:.1f}` + contribution sum `{contribution_sum:+.1f}` = reconstructed level "
+                        f"`{reconstructed:.1f}` veh/h; model prediction `{predicted_target:.1f}` veh/h."
+                        + (" Exact linear contributions relative to the training mean, including PCA back-transformation."
+                           if linear is not None else "")
+                    )
