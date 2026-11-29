@@ -1,0 +1,110 @@
+{
+  "model": "random_forest",
+  "estimator": "src.models.ChangeFromLastHour(sklearn.ensemble.RandomForestRegressor)",
+  "target_form": "change",
+  "params": {
+    "n_estimators": 100,
+    "max_depth": 18,
+    "min_samples_leaf": 5,
+    "max_features": 0.33,
+    "random_state": 42
+  },
+  "selection": {
+    "score": "val_MAE",
+    "tolerance": 0.01,
+    "simplicity": "shallowest depth, largest min_samples_leaf, smallest max_features, fewest trees",
+    "grid": {
+      "target_form": [
+        "level",
+        "change"
+      ],
+      "max_depth": [
+        12,
+        18,
+        null
+      ],
+      "min_samples_leaf": [
+        2,
+        5,
+        15
+      ],
+      "max_features": [
+        0.33,
+        0.5,
+        1.0
+      ]
+    }
+  },
+  "trained_on": "train+val",
+  "train_span": [
+    "2012-10-09 09:00:00",
+    "2017-12-31 23:00:00"
+  ],
+  "target": "traffic_volume",
+  "features": [
+    "lag_1",
+    "lag_2",
+    "lag_3",
+    "lag_24",
+    "lag_168",
+    "roll_mean_3",
+    "roll_std_3",
+    "roll_mean_6",
+    "roll_std_6",
+    "roll_mean_24",
+    "roll_std_24",
+    "hour",
+    "dow",
+    "month",
+    "is_weekend",
+    "is_holiday",
+    "hour_sin",
+    "hour_cos",
+    "dow_sin",
+    "dow_cos",
+    "temp_c_prev",
+    "rain_1h_prev",
+    "snow_1h_prev",
+    "clouds_prev",
+    "wx_prev_clear",
+    "wx_prev_clouds",
+    "wx_prev_drizzle",
+    "wx_prev_fog",
+    "wx_prev_haze",
+    "wx_prev_mist",
+    "wx_prev_rain",
+    "wx_prev_smoke",
+    "wx_prev_snow",
+    "wx_prev_squall",
+    "wx_prev_thunderstorm",
+    "is_snow_prev"
+  ],
+  "metrics": {
+    "val (fit on train)": {
+      "MAE": 149.0750012847465,
+      "RMSE": 234.75168958134006,
+      "R2": 0.9859769853497787,
+      "MAPE_%": 6.0624166993254995
+    },
+    "test (fit on train+val)": {
+      "MAE": 135.67111351972747,
+      "RMSE": 213.86735212152914,
+      "R2": 0.9882596490933998,
+      "MAPE_%": 5.479105000074573
+    }
+  },
+  "efficiency": {
+    "fit_s (train+val)": 6.351097000006121,
+    "predict_test_s": 1.7938818999682553,
+    "batch_us_per_row": 275.8545132966716,
+    "single_row_latency_ms (median of 100)": 825.9226499940269,
+    "n_estimators": 100,
+    "total_nodes": 536312,
+    "total_leaves": 268206,
+    "model_size_kb": 37742.798828125
+  },
+  "versions": {
+    "python": "3.12.4",
+    "sklearn": "1.9.1"
+  }
+}
