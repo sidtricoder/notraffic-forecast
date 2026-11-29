@@ -43,57 +43,31 @@
   "trained_on": "train+val",
   "params": {
     "objective": "reg:squarederror",
-    "base_score": null,
-    "booster": null,
-    "callbacks": null,
-    "colsample_bylevel": null,
-    "colsample_bynode": null,
-    "colsample_bytree": 1.0,
+    "tree_method": "hist",
     "device": "cpu",
-    "early_stopping_rounds": null,
-    "enable_categorical": true,
-    "eval_metric": null,
-    "feature_types": null,
-    "feature_weights": null,
-    "gamma": 0.0,
-    "grow_policy": null,
-    "importance_type": null,
-    "interaction_constraints": null,
-    "learning_rate": 0.1,
-    "max_bin": 256,
-    "max_cat_threshold": null,
-    "max_cat_to_onehot": null,
-    "max_delta_step": null,
-    "max_depth": 6,
-    "max_leaves": null,
-    "min_child_weight": 1,
-    "missing": NaN,
-    "monotone_constraints": null,
-    "multi_strategy": null,
-    "n_estimators": 250,
-    "n_jobs": 4,
-    "num_parallel_tree": null,
     "random_state": 42,
+    "learning_rate": 0.1,
+    "n_jobs": 4,
+    "subsample": 1.0,
+    "colsample_bytree": 1.0,
+    "min_child_weight": 1,
     "reg_alpha": 0.0,
     "reg_lambda": 1.0,
-    "sampling_method": null,
-    "scale_pos_weight": null,
-    "subsample": 1.0,
-    "tree_method": "hist",
-    "validate_parameters": null,
-    "verbosity": null
+    "gamma": 0.0,
+    "max_bin": 256,
+    "n_estimators": 250,
+    "max_depth": 6
   },
-  "sklearn_version": "1.9.0",
-  "training_sklearn_version": "1.9.0",
-  "versions": {
-    "scikit-learn": "1.9.0",
-    "xgboost": "3.4.1",
-    "shap": "0.54.1",
-    "numpy": "2.3.2",
-    "pandas": "3.0.5"
-  },
-  "provenance": "reconstructed from the existing selected configuration for explainability; test predictions verified",
+  "sklearn_version": "1.9.1",
   "metrics": {
+    "val": {
+      "MAE": 151.3757149835227,
+      "RMSE": 235.64469802611927,
+      "R2": 0.9858700937743206,
+      "MAPE_%": 6.243439314261242,
+      "WAPE": 4.48309243187714,
+      "n": 8591
+    },
     "test": {
       "MAE": 139.2700882116254,
       "RMSE": 216.52307522841178,
@@ -103,5 +77,48 @@
       "n": 6503
     }
   },
-  "size_bytes": 1081114
+  "efficiency": {
+    "fit_s": 2.7333734999992885,
+    "predict_s": 0.028019100020173937,
+    "size_bytes": 1081114
+  },
+  "versions": {
+    "xgboost": "3.4.1",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "joblib": "1.6.0"
+  },
+  "training_splits": {
+    "train": {
+      "rows": 25417,
+      "start": "2012-10-09 09:00:00",
+      "end": "2016-12-31 23:00:00"
+    },
+    "val": {
+      "rows": 8591,
+      "start": "2017-01-01 00:00:00",
+      "end": "2017-12-31 23:00:00"
+    }
+  },
+  "horizon_hours": 1,
+  "preprocessing_limitation": "Short-gap interpolation can use target-hour or later observations in lagged inputs; shared datasets retained for comparability.",
+  "interpolation_audit": {
+    "train": {
+      "rows": 25417,
+      "lag_1_uses_target_or_later": 2308,
+      "any_traffic_input_uses_target_or_later": 2308
+    },
+    "val": {
+      "rows": 8591,
+      "lag_1_uses_target_or_later": 17,
+      "any_traffic_input_uses_target_or_later": 17
+    },
+    "test": {
+      "rows": 6503,
+      "lag_1_uses_target_or_later": 11,
+      "any_traffic_input_uses_target_or_later": 11
+    }
+  },
+  "timing_note": "predict_s measures the complete 6503-row test batch, not single-prediction latency."
 }
