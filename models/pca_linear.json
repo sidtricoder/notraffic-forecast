@@ -1,0 +1,69 @@
+{
+  "model": "pca_linear",
+  "family": "PCA",
+  "target_form": "level",
+  "target": "traffic_volume",
+  "features": [
+    "lag_1",
+    "lag_2",
+    "lag_3",
+    "lag_24",
+    "lag_168",
+    "roll_mean_3",
+    "roll_std_3",
+    "roll_mean_6",
+    "roll_std_6",
+    "roll_mean_24",
+    "roll_std_24",
+    "hour",
+    "dow",
+    "month",
+    "is_weekend",
+    "is_holiday",
+    "hour_sin",
+    "hour_cos",
+    "dow_sin",
+    "dow_cos",
+    "temp_c_prev",
+    "rain_1h_prev",
+    "snow_1h_prev",
+    "clouds_prev",
+    "wx_prev_clear",
+    "wx_prev_clouds",
+    "wx_prev_drizzle",
+    "wx_prev_fog",
+    "wx_prev_haze",
+    "wx_prev_mist",
+    "wx_prev_rain",
+    "wx_prev_smoke",
+    "wx_prev_snow",
+    "wx_prev_squall",
+    "wx_prev_thunderstorm",
+    "is_snow_prev"
+  ],
+  "trained_on": "train+val",
+  "params": {
+    "n_components": 0.99
+  },
+  "pca_components": 27,
+  "sklearn_version": "1.9.0",
+  "metrics": {
+    "val": {
+      "MAE": 287.7697160207327,
+      "RMSE": 424.27682082204353,
+      "R2": 0.9541939812789122,
+      "MAPE_%": 14.152991878364709
+    },
+    "test": {
+      "MAE": 293.72040232364935,
+      "RMSE": 440.528258225675,
+      "R2": 0.9501873511260654,
+      "MAPE_%": 14.308505269791274
+    }
+  },
+  "efficiency": {
+    "fit_s": 0.09093679999932647,
+    "predict_s": 0.005667400000675116,
+    "size_bytes": 10961
+  }
+}
