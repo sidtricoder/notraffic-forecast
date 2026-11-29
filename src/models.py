@@ -9,11 +9,15 @@ Decisions: docs/Decisions/ADR-010 Evaluation Protocol.md, ADR-011 Decision Tree.
 - ``space``: lists of values for random search (``ParameterSampler``); empty = nothing to tune
 - ``stochastic``: whether the seed changes the fit (then the final model is run with 3 seeds)
 - ``family``: grouping in the results table
+- ``tune`` (optional): ``tune(X_train, y_train, cache_path) -> (trials, params)`` replaces the
+  default random search scored on validation (used by ``poly_enet`` for k-fold CV)
 
 Scaling and PCA live *inside* each pipeline, so they are fitted on the training
 data of each fit only (no leakage into validation or test).
 """
 from __future__ import annotations
+
+from functools import partial
 
 import numpy as np
 from sklearn.base import BaseEstimator, RegressorMixin, clone
@@ -21,6 +25,8 @@ from sklearn.decomposition import PCA
 from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+
+from src import poly_enet
 
 
 class ChangeFromLastHour(RegressorMixin, BaseEstimator):
@@ -50,6 +56,7 @@ class ChangeFromLastHour(RegressorMixin, BaseEstimator):
 
 # ---------------------------------------------------------------- benchmark registry
 PCA_COMPONENTS = [0.80, 0.90, 0.95, 0.99, 5, 10, 15, 20, 25]  # float = share of variance kept
+PCA_VARIANCE = [0.80, 0.90, 0.95, 0.99, 0.999]  # pca_poly_enet: variance thresholds only
 
 
 def _linear(p, seed):
@@ -68,5 +75,17 @@ MODELS = {
     "linear": dict(family="Linear (PCA reference)", build=_linear, space={}, stochastic=False),
     "pca_linear": dict(
         family="PCA", build=_pca_linear, space={"n_components": PCA_COMPONENTS}, stochastic=False
+    ),
+    # tuned by 5-fold CV on train instead of the validation year (src/poly_enet.py, ADR-016)
+    "poly_enet": dict(
+        family="Polynomial + Elastic Net", build=poly_enet.build, tune=poly_enet.cv_tune, stochastic=False,
+        space={"degree": poly_enet.DEGREES, "l1": poly_enet.L1_GRID, "l2": poly_enet.L2_GRID},  # full grid, all searched
+    ),
+    # the same with PCA before the expansion; PCA keeps enough components for a share of the variance
+    "pca_poly_enet": dict(
+        family="PCA", build=poly_enet.build, stochastic=False,
+        tune=partial(poly_enet.cv_tune, components=PCA_VARIANCE),
+        space={"n_components": PCA_VARIANCE, "degree": poly_enet.DEGREES, "l1": poly_enet.L1_GRID,
+               "l2": poly_enet.L2_GRID},
     ),
 }

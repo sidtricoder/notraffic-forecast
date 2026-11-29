@@ -3,7 +3,8 @@
 For each model:
 1. Tune: ``N_ITER`` random settings from ``MODELS[name]["space"]``. Each is fitted on
    **train** (2012-16) and scored on **validation** (2017). The best validation MAE wins.
-   The test set is never used here.
+   The test set is never used here. A model whose registry entry has ``tune`` brings its
+   own selection instead (``poly_enet``: 5-fold CV on train, ``src/poly_enet.py``).
 2. Final fit: the chosen settings are refitted on **train + validation** and scored
    once on **test** (2018). Stochastic models are refitted with seeds 0, 1, 2 and
    reported as mean ± std. The seed-0 model is saved.
@@ -100,24 +101,28 @@ def run_model(name: str, data, n_iter: int = N_ITER) -> dict:
     else:
         spec = MODELS[name]
 
-    # 1. tune on validation (fit on train, score on val)
-    space = spec["space"]
-    candidates = list(ParameterSampler(space, n_iter=n_iter, random_state=RANDOM_STATE)) if space else [{}]
-    tpath = _cache(name, "trials.jsonl")
-    done = {json.dumps(t["params"], sort_keys=True, default=str): t for t in _read_jsonl(tpath)}
-    trials = []
-    for i, params in enumerate(candidates):
-        key = json.dumps(params, sort_keys=True, default=str)
-        if key not in done:
-            t = time.perf_counter()
-            m = spec["build"](params, SEEDS[0]).fit(Xtr, ytr)
-            fit_s = time.perf_counter() - t
-            done[key] = {"params": params, "fit_s": fit_s, **metrics(yva, m.predict(Xva))}
-            _append_jsonl(tpath, done[key])
-            print(f"  [{name}] trial {i + 1}/{len(candidates)} val MAE {done[key]['MAE']:.1f}  ({fit_s:.1f}s)  {params}", flush=True)
-        trials.append(done[key])
-    best_res = min(trials, key=lambda r: r["MAE"])
-    params = best_res["params"]
+    # 1. tune: the model's own routine (e.g. k-fold CV on train) or, by default,
+    #    random search fitted on train and scored on val
+    if "tune" in spec:
+        trials, params = spec["tune"](Xtr, ytr, _cache(name, "cv.jsonl"))
+        print(f"  [{name}] chosen by CV: {params}", flush=True)
+    else:
+        space = spec["space"]
+        candidates = list(ParameterSampler(space, n_iter=n_iter, random_state=RANDOM_STATE)) if space else [{}]
+        tpath = _cache(name, "trials.jsonl")
+        done = {json.dumps(t["params"], sort_keys=True, default=str): t for t in _read_jsonl(tpath)}
+        trials = []
+        for i, params in enumerate(candidates):
+            key = json.dumps(params, sort_keys=True, default=str)
+            if key not in done:
+                t = time.perf_counter()
+                m = spec["build"](params, SEEDS[0]).fit(Xtr, ytr)
+                fit_s = time.perf_counter() - t
+                done[key] = {"params": params, "fit_s": fit_s, **metrics(yva, m.predict(Xva))}
+                _append_jsonl(tpath, done[key])
+                print(f"  [{name}] trial {i + 1}/{len(candidates)} val MAE {done[key]['MAE']:.1f}  ({fit_s:.1f}s)  {params}", flush=True)
+            trials.append(done[key])
+        params = min(trials, key=lambda r: r["MAE"])["params"]
 
     # validation predictions of the chosen settings (train-only fit)
     vpath = _cache(name, "valpred.csv")
@@ -158,7 +163,7 @@ def run_model(name: str, data, n_iter: int = N_ITER) -> dict:
         "best_params": params,
         "pca_components": _pca_components(saved),
         "n_trials": len(trials),
-        "val": {k: best_res[k] for k in ["MAE", "RMSE", "R2", "MAPE_%", "WAPE"]},
+        "val": {k: v for k, v in metrics(yva, val_pred).items() if k != "n"},
         "test_mean": {k: float(np.mean([r[k] for r in per_seed])) for k in keys},
         "test_std": {k: float(np.std([r[k] for r in per_seed])) for k in keys},
         "test_seeds": per_seed,
