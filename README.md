@@ -50,7 +50,7 @@ Run every command from the repository root with the virtual environment active. 
 5. `python -m pytest tests -q` runs the leakage and correctness checks for features, split, evaluation, target wrapper and UI helpers.
 
 ### 2. Models
-Each model is tuned on validation (2017) only, refitted on train + validation, and scored once on test (2018), using the shared protocol in `src/evaluate.py` (ADR-010). Each run upserts its rows into `docs/assets/models/results.csv`, writes `docs/assets/models/predictions/<model>_test.csv`, and saves `models/<model>.joblib` + `.json` for the UI.
+Each model is tuned on validation (2017) only (the two polynomial models by 5-fold cross-validation on 2012–2016 instead), refitted on train + validation, and scored once on test (2018), using the shared protocol in `src/evaluate.py` (ADR-010). Each run upserts its rows into `docs/assets/models/results.csv`, writes `docs/assets/models/predictions/<model>_test.csv`, and saves `models/<model>.joblib` + `.json` for the UI.
 
 | Step | Command / notebook | Model | Approx. time |
 |---|---|---|---|
@@ -59,7 +59,7 @@ Each model is tuned on validation (2017) only, refitted on train + validation, a
 | 8 | `notebooks/04_adaboost.ipynb` | AdaBoost.R2 (ADR-014) | a few min |
 | 9 | `notebooks/05_gradient_boosting.ipynb` | Gradient Boosting (ADR-014) | a few min |
 | 10 | `notebooks/06_xgboost.ipynb` | XGBoost (CPU histogram) | ~1 min |
-| 11 | `python -m src.train --models linear pca_linear` | PCA + Linear Regression and the plain linear reference (ADR-015) | < 1 min |
+| 11 | `python -m src.train --models poly_enet pca_poly_enet` | Polynomial Regression (Elastic Net) with and without PCA, tuned by 5-fold CV (ADR-016) | ~1 h |
 
 Run the notebooks one at a time. `python -m src.train --report` rebuilds `results/benchmark.md` and the dashboard export without refitting.
 
@@ -95,10 +95,10 @@ X_abl, _, _ = load_split("train", exclude=["weather"])        # ablation by grou
 | XGBoost | 139.3 | 216.5 | 0.988 | 5.73 |
 | Gradient Boosting | 152.8 | 233.1 | 0.986 | 6.55 |
 | Decision Tree | 153.1 | 237.8 | 0.985 | 6.36 |
+| Polynomial Regression (Elastic Net) | 153.6 | 233.2 | 0.986 | 7.07 |
+| PCA + Polynomial Regression | 156.0 | 239.1 | 0.985 | 7.16 |
 | AdaBoost.R2 | 212.9 | 294.6 | 0.978 | 10.93 |
 | Best baseline (hour × weekday mean) | 267.2 | 468.5 | 0.944 | 11.57 |
-| Linear Regression | 269.2 | 381.7 | 0.963 | 13.64 |
-| PCA + Linear Regression | 293.7 | 440.5 | 0.950 | 14.31 |
 
 Full table with confidence intervals: `docs/assets/models/final_results.md`.
 

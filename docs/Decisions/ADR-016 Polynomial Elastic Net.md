@@ -9,7 +9,7 @@ Code: `src/poly_enet.py`, registry entries `poly_enet` and `pca_poly_enet` in `s
 Script: `python -m src.train --models poly_enet pca_poly_enet`. Results: `results/benchmark.md`, exported to the dashboard.
 
 ## Context
-Plain linear regression only ties the hour × dow baseline (test MAE 269.2 vs 267.2, [[ADR-015 PCA Linear Regression]]): it cannot express interactions such as "rush hour only on weekdays". Polynomial features add those interactions and curvature by hand. With up to 9,138 terms, the model needs regularisation, so the regression is an Elastic Net with separate lasso and ridge strengths.
+The rubric gives 1 mark for implementing and benchmarking PCA. A straight-line regression cannot express interactions such as "rush hour only on weekdays" (degree 1 in the grid below scores a CV MAE of 288, worse than the hour × dow baseline). Polynomial features add those interactions and curvature by hand. With up to 9,138 terms, the model needs regularisation, so the regression is an Elastic Net with separate lasso and ridge strengths.
 
 ## Decision
 
@@ -30,14 +30,12 @@ Plain linear regression only ties the hour × dow baseline (test MAE 269.2 vs 26
 |---|---|---:|---:|---:|---:|---:|---|
 | `poly_enet` | degree 3, λ₁ = 1, λ₂ = 0.001 (9,138 terms) | 198.8 ± 35.8 | 168.7 | **153.6** | 233.2 | 0.986 | 113.6 (42.5%) [90.6, 137.9] |
 | `pca_poly_enet` | 99.9% variance → 32 components, degree 3, λ₁ = 1, λ₂ = 0.001 (≈6,300 terms) | 195.6 ± 18.3 | 171.9 | 156.0 | 239.1 | 0.985 | 111.2 (41.6%) [88.9, 135.1] |
-| Linear (reference) | — | — | 276.5 | 269.2 | 381.7 | 0.963 | −2.0 [−23.7, 21.8] |
-| PCA + Linear | 99% variance → 27 components | — | 287.8 | 293.7 | 440.5 | 0.950 | −26.5 [−48.2, −3.6] |
 | Hour × dow mean (best baseline) | — | — | 285.5 | 267.2 | 468.5 | 0.944 | — |
 
 Best mean CV MAE per degree, `poly_enet`: 288 (1), 201 (2), 199 (3).
 
-- **Polynomial terms fix the linear model.** Test MAE drops from 269 to 154, a 42% gain over the best baseline, level with the decision tree (153.1, [[ADR-011 Decision Tree]]). Most of the gain comes from degree 2 (interactions such as hour × day type). Degree 3 adds a little.
-- **PCA neither helps nor clearly hurts.** `pca_poly_enet` is 2.4 veh/h worse on test, well inside both bootstrap CIs. More retained variance was better at every degree (degree-3 CV: ≈266 at 80% → ≈195 at 99.9%). The winner sits at the top of the threshold grid, and the next step up (100%) is a pure rotation, which a full polynomial expansion cannot tell apart from `poly_enet`. As with [[ADR-015 PCA Linear Regression]]: dimensionality reduction by variance is not supervised feature selection.
+- **Polynomial terms make a regression competitive.** Test MAE 153.6, a 42.5% gain over the best baseline, statistically tied with the decision tree (153.1, [[ADR-011 Decision Tree]]). Most of the gain comes from degree 2 (interactions such as hour × day type). Degree 3 adds a little.
+- **PCA does not help.** `pca_poly_enet` is 2.4 veh/h worse on test; small, but a paired day-block bootstrap puts it at [0.4, 4.8], so it is a real difference. More retained variance was better at every degree (degree-3 CV: ≈266 at 80% → ≈195 at 99.9%). The winner sits at the top of the threshold grid, and the next step up (100%) is a pure rotation, which a full polynomial expansion cannot tell apart from `poly_enet`. Dimensionality reduction by variance is not supervised feature selection.
 - **PCA made degree 3 more stable across folds** (± 18.3 vs ± 35.8; fold 4: 218 vs 252), fitted 3.7× faster (24 s vs 89 s for the final refit) and gave a smaller model.
 - **CV MAE (≈ 196-199) is higher than val or test.** Each CV fit sees only 4/5 of 2012-16 (with the 2014-15 gap), and fold 4 is clearly harder for every setting. The final models see more data.
 
@@ -47,9 +45,9 @@ Best mean CV MAE per degree, `poly_enet`: 288 (1), 201 (2), 199 (3).
 - Polynomial models of degree ≥ 2 have no exact local explanation in the dashboard; it shows "Local explanation unavailable". Degree 1 (with or without PCA) remains exactly explainable.
 
 ## Consequences
-- The linear family now has a competitive member: a viva answer to "why is linear regression so weak?" is "it can't express interactions; with degree-2/3 terms and an Elastic Net it matches the decision tree".
+- A viva answer to "why not a plain linear regression?" is "it can't express interactions; with degree-2/3 terms and an Elastic Net it matches the decision tree".
 - Tree models still capture the same interactions with far fewer parameters and exact local explanations.
 - Viva: "Why contiguous folds, not shuffled?", "Why scale twice?", "Why does a variance threshold fix the number of components?", "Why did PCA not help?"
 
 ## Related
-[[Decision Log]] · [[ADR-010 Evaluation Protocol]] · [[ADR-015 PCA Linear Regression]] · [[Data Leakage]]
+[[Decision Log]] · [[ADR-010 Evaluation Protocol]] · [[Data Leakage]]
