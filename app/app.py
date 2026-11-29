@@ -30,6 +30,7 @@ from src.ui_helpers import (
     compute_single_shap,
     discover_models,
     display_model_name,
+    features_on_path,
     features_used,
     infer_weather_main,
     linear_effective_weights,
@@ -200,6 +201,7 @@ with tab_forecast:
 
     # The KPIs and the chart sit above the simulator controls but must show the simulated
     # forecast, so reserve their place now and fill them after the controls are read.
+    palette = px.colors.qualitative.Set1
     kpi_area = st.container()
     chart_area = st.container()
 
@@ -277,14 +279,24 @@ with tab_forecast:
         "rain_1h": ("Rain", ["rain_1h_prev"]),
         "lag_1": ("Previous hour volume", ["lag_1"]),
     }
+    # Which changed inputs can move each model's forecast for *this* hour. A tree's forecast is
+    # the value of the leaf the row lands in, so only features tested on the row's path matter.
     ignored_notes = []
     for k, info in models.items():
-        used = get_features_used(k)
+        on_path = features_on_path(info["model"], X_sim)
+        used = on_path if on_path is not None else get_features_used(k)
         if used is None:
             continue
         ignored = [label for name, (label, cols) in input_cols.items() if name in overrides and not set(cols) & used]
         if ignored:
-            ignored_notes.append(f"**{info['display_name']}** never splits on: {', '.join(ignored)}")
+            scope = "for this hour" if on_path is not None else "at all"
+            path_txt = (
+                f" Its forecast for this hour is decided by: {', '.join(f'`{c}`' for c in sorted(used))}."
+                if on_path is not None else ""
+            )
+            ignored_notes.append(
+                f"**{info['display_name']}** does not use {', '.join(ignored)} {scope}.{path_txt}"
+            )
 
     if models:
         sim_rows = [
@@ -299,16 +311,62 @@ with tab_forecast:
         st.dataframe(pd.DataFrame(sim_rows), width="stretch", hide_index=True)
         if ignored_notes:
             st.info(
-                "Some changed inputs cannot affect some models, because the fitted trees never use them, "
-                "so their forecast stays the same:\n\n- " + "\n- ".join(ignored_notes) + "\n\n"
-                "This is the model's behaviour, not a UI fault: at a one-hour horizon weather and holidays add "
-                "almost nothing once the last hours of traffic are known (Analysis F)."
+                "Why a forecast did not change: a tree model's forecast comes from the leaf this hour falls "
+                "into, and only the inputs tested on the way to that leaf can change it. With the other inputs "
+                "as they are, the changed inputs below can take any value without effect:\n\n- "
+                + "\n- ".join(ignored_notes) + "\n\n"
+                "Changing an input that *is* on the path (for example the previous hour's volume) can move the "
+                "hour to a different leaf, where weather may matter. Use the sensitivity chart below to see the "
+                "full response. At a one-hour horizon weather and holidays add very little once recent traffic "
+                "is known (Analysis F)."
             )
         if "lag_1" in overrides:
             st.caption(
                 "Changing `lag_1` also updates the 3-, 6- and 24-hour rolling means and standard deviations, "
                 "which include the previous hour."
             )
+
+        # ------------------------------------------------------ Sensitivity sweep
+        st.markdown("#### How the forecast responds to one input")
+        st.caption(
+            "Every model's forecast for this hour as one input moves across its range, with all other inputs at "
+            "their current (what-if) values. Flat lines mean the model ignores that input here; steps are tree splits."
+        )
+        sweep_opts = {
+            "Previous Hour Volume (lag_1)": ("lag_1", np.linspace(0, 8000, 81), sim_lag1, "veh/h"),
+            "Temp (°C, T-1)": ("temp_c", np.linspace(-30, 40, 71), sim_temp, "°C"),
+            "Cloud Cover (%)": ("clouds", np.linspace(0, 100, 21), sim_clouds, "%"),
+            "Snow (mm/h, T-1)": ("snow_1h", np.linspace(0, 15, 31), sim_snow, "mm/h"),
+            "Rain (mm/h, T-1)": ("rain_1h", np.linspace(0, 50, 51), sim_rain, "mm/h"),
+            "Public Holiday": ("is_holiday", np.array([0, 1]), int(sim_holiday), "0 = no, 1 = yes"),
+        }
+        sweep_label = st.selectbox("Input to sweep", list(sweep_opts), key="sweep_input")
+        sweep_arg, sweep_vals, sweep_now, sweep_unit = sweep_opts[sweep_label]
+        base_kw = {kk: vv for kk, vv in overrides.items() if kk != sweep_arg}
+        X_sweep = pd.concat(
+            [apply_what_if(row, weather_cats, history=traffic, timestamp=ts, **base_kw, **{sweep_arg: float(v)})
+             for v in sweep_vals],
+            ignore_index=True,
+        )
+        fig_sw = go.Figure()
+        for i, (k, info) in enumerate(models.items()):
+            color = palette[i % len(palette)]
+            ys = info["model"].predict(X_sweep)
+            fig_sw.add_trace(go.Scatter(
+                x=sweep_vals, y=ys, mode="lines", name=info["display_name"],
+                line=dict(color=color, width=2.5, shape="hv" if sweep_arg == "is_holiday" else "linear"),
+            ))
+            fig_sw.add_trace(go.Scatter(
+                x=[sweep_now], y=[sim_preds[k]], mode="markers", showlegend=False,
+                marker=dict(size=11, symbol="diamond", color=color),
+                hovertemplate=f"current: %{{x}} → %{{y:,.0f}} veh/h<extra>{info['display_name']}</extra>",
+            ))
+        fig_sw.update_layout(
+            xaxis_title=f"{sweep_label} ({sweep_unit})", yaxis_title="Forecast (veh/h)", height=320,
+            margin=dict(l=20, r=20, t=20, b=20),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        )
+        st.plotly_chart(fig_sw, width="stretch")
 
     # ---------------------------------------------------------- KPIs (filled above the controls)
     with kpi_area:
@@ -359,7 +417,6 @@ with tab_forecast:
                 marker=dict(size=11, symbol="circle", color="#1f77b4", line=dict(color="white", width=1.5)),
             )
         )
-        palette = px.colors.qualitative.Set1
         for i, (k, pred_v) in enumerate(model_preds.items()):
             color = palette[i % len(palette)]
             fig_ctx.add_trace(

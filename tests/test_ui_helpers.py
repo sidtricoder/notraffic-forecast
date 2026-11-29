@@ -13,6 +13,7 @@ from src.ui_helpers import (
     build_segment_comparison,
     compute_single_shap,
     discover_models,
+    features_on_path,
     features_used,
     infer_weather_main,
     linear_effective_weights,
@@ -152,3 +153,21 @@ def test_features_used_for_tree_models_and_pipelines():
         assert used is not None and "hour" in used and used <= set(X.columns)
 
     assert features_used(LinearRegression().fit(X, y)) is None  # linear models use every input
+
+
+def test_features_on_path_explains_flat_what_if():
+    rng = np.random.default_rng(1)
+    X = pd.DataFrame({"lag_1": rng.uniform(0, 100, 400), "temp": rng.uniform(-10, 30, 400)})
+    # temp matters only when lag_1 is high, so low-lag_1 rows never test it
+    y = X["lag_1"] + np.where(X["lag_1"] > 50, 5 * X["temp"], 0.0)
+    tree = DecisionTreeRegressor(max_depth=3, random_state=0).fit(X, y)
+
+    low = pd.DataFrame({"lag_1": [10.0], "temp": [0.0]})
+    on_path = features_on_path(tree, low)
+    assert on_path == {"lag_1"}
+    swept = [tree.predict(low.assign(temp=t))[0] for t in (-10.0, 0.0, 30.0)]
+    assert len(set(swept)) == 1  # any temperature gives the same forecast for this row
+    assert "temp" in features_on_path(tree, pd.DataFrame({"lag_1": [90.0], "temp": [0.0]}))
+
+    wrapped = ChangeFromLastHour(DecisionTreeRegressor(max_depth=1, random_state=0)).fit(X, y)
+    assert "lag_1" in features_on_path(wrapped, low)

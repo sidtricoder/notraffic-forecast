@@ -197,6 +197,50 @@ def features_used(model_obj: Any) -> set[str] | None:
     return None if got is None else got | extra
 
 
+def _path_features(est: Any, X: pd.DataFrame, names: np.ndarray) -> set[str] | None:
+    """Features tested on the decision path(s) of ``X`` (one row) through a tree or tree ensemble."""
+    tree = getattr(est, "tree_", None)
+    if tree is not None:
+        # Trees inside ensembles were fitted without column names; give each what it expects.
+        X_in = X if hasattr(est, "feature_names_in_") else X.to_numpy(dtype=np.float32)
+        nodes = est.decision_path(X_in).indices
+        return {str(names[tree.feature[n]]) for n in nodes if tree.feature[n] >= 0}
+    sub = getattr(est, "estimators_", None)
+    if sub is None:
+        return None
+    out: set[str] = set()
+    for e in np.ravel(np.asarray(sub, dtype=object)):
+        got = _path_features(e, X, names)
+        if got is None:
+            return None
+        out |= got
+    return out
+
+
+def features_on_path(model_obj: Any, X_row: pd.DataFrame) -> set[str] | None:
+    """Input features that decide this one forecast, or ``None`` if that can't be determined.
+
+    A tree's forecast is the value of the leaf the row falls into, so with the other inputs
+    held fixed, only features tested on the row's path through the tree can change it; any
+    other input can take any value without effect. For ensembles this is the union over all
+    trees. ``ChangeFromLastHour`` also always uses its anchor (``lag_1``). Linear models and
+    XGBoost return ``None`` (use ``features_used`` instead).
+    """
+    inner, extra = model_obj, set()
+    if hasattr(model_obj, "estimator_") and hasattr(model_obj, "anchor"):
+        inner, extra = model_obj.estimator_, {model_obj.anchor}
+    names = getattr(model_obj, "feature_names_in_", None)
+    if names is None:
+        names = getattr(inner, "feature_names_in_", None)
+    if names is None:
+        return None
+    try:
+        got = _path_features(inner, X_row[list(names)].astype(float), np.asarray(names))
+    except Exception:
+        return None
+    return None if got is None else got | extra
+
+
 def linear_effective_weights(model_obj: Any) -> dict[str, np.ndarray] | None:
     """Collapse ``Pipeline([StandardScaler?, PCA?, <linear model>])`` into one linear map.
 
