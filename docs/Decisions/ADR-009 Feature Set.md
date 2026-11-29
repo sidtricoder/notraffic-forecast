@@ -22,9 +22,9 @@ Each row is indexed by the **target hour T**. The model predicts `traffic_volume
 | `calendar` (9) | `hour`, `dow`, `month`, `is_weekend`, `is_holiday`, `hour_sin/cos`, `dow_sin/cos` | Properties of T itself. The calendar is known in advance, so this isn't leakage. Holidays cut daytime traffic by 30%. Sin/cos puts 23:00 next to 00:00 |
 | `weather` (16) | `temp_c_prev`, `rain_1h_prev`, `snow_1h_prev`, `clouds_prev`, 11 one-hot `wx_prev_<weather_main>`, `is_snow_prev` | Observed at **T−1 only** ([[ADR-004 Weather Leakage Policy]]). Snow is the only clear weather effect (−12%), so it gets its own flag. One-hot categories are fixed from the training period |
 
-Raw integers (`hour`, `dow`, `month`) are kept alongside sin/cos. Trees split on the integers, and linear or PCA models use the cyclic form.
+Raw integers (`hour`, `dow`, `month`) are kept alongside sin/cos. Trees split on the integers, and regression or PCA models use the cyclic form.
 
-The 11 weather categories (from train) are Clear, Clouds, Drizzle, Fog, Haze, Mist, Rain, Smoke, Snow, Squall and Thunderstorm. Smoke (11 h) and Squall (2 h) are near-empty columns. They're harmless for trees; drop or merge them if a linear model complains.
+The 11 weather categories (from train) are Clear, Clouds, Drizzle, Fog, Haze, Mist, Rain, Smoke, Snow, Squall and Thunderstorm. Smoke (11 h) and Squall (2 h) are near-empty columns. They're harmless for trees; drop or merge them if a regression model complains.
 
 Groups are saved in `data/processed/features.json`. Ablation is one call: `load_split("train", exclude=["weather"])`.
 

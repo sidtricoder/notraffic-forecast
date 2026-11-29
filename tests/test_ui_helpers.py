@@ -66,18 +66,20 @@ def test_build_segment_comparison():
     assert set(seg.index) == {"peak", "off-peak"}
 
 
-def _pca_linear_fit(seed=0):
+def _pca_degree1_fit(seed=0):
+    """A degree-1 PCA + Elastic Net pipeline: linear in the original features."""
     from src.models import MODELS
 
     rng = np.random.default_rng(seed)
     X = pd.DataFrame(rng.normal(loc=50, scale=20, size=(300, 8)), columns=[f"f{i}" for i in range(8)])
     X["lag_1"] = rng.uniform(500, 5000, 300)
     y = 0.8 * X["lag_1"] + 5 * X["f0"] - 3 * X["f1"] + rng.normal(0, 10, 300)
-    return MODELS["pca_linear"]["build"]({"n_components": 5}, 0), X, y
+    params = {"n_components": 5, "degree": 1, "l1": 0.1, "l2": 0.0}
+    return MODELS["pca_poly_enet"]["build"](params, 0), X, y
 
 
 def test_linear_shap_is_exact_for_pca_pipeline():
-    model, X, y = _pca_linear_fit()
+    model, X, y = _pca_degree1_fit()
     model.fit(X, y)
     for i in (0, 17, 250):
         row = X.iloc[[i]]
@@ -90,7 +92,7 @@ def test_linear_shap_is_exact_for_pca_pipeline():
 
 
 def test_linear_shap_with_change_target():
-    pipe, X, y = _pca_linear_fit(1)
+    pipe, X, y = _pca_degree1_fit(1)
     model = ChangeFromLastHour(pipe).fit(X, y)
     row = X.iloc[[3]]
     df, base, is_change = compute_single_shap(model, row)
@@ -99,7 +101,7 @@ def test_linear_shap_with_change_target():
 
 
 def test_linear_effective_weights_match_pipeline():
-    model, X, y = _pca_linear_fit(2)
+    model, X, y = _pca_degree1_fit(2)
     model.fit(X, y)
     lin = linear_effective_weights(model)
     intercept = model.predict(X.iloc[[0]])[0] - lin["weights"] @ X.iloc[0].to_numpy()

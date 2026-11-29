@@ -21,10 +21,6 @@ from functools import partial
 
 import numpy as np
 from sklearn.base import BaseEstimator, RegressorMixin, clone
-from sklearn.decomposition import PCA
-from sklearn.linear_model import LinearRegression
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
 
 from src import poly_enet
 
@@ -55,27 +51,10 @@ class ChangeFromLastHour(RegressorMixin, BaseEstimator):
 
 
 # ---------------------------------------------------------------- benchmark registry
-PCA_COMPONENTS = [0.80, 0.90, 0.95, 0.99, 5, 10, 15, 20, 25]  # float = share of variance kept
-PCA_VARIANCE = [0.80, 0.90, 0.95, 0.99, 0.999]  # pca_poly_enet: variance thresholds only
-
-
-def _linear(p, seed):
-    return Pipeline([("scale", StandardScaler()), ("model", LinearRegression())])
-
-
-def _pca_linear(p, seed):
-    return Pipeline([
-        ("scale", StandardScaler()),
-        ("pca", PCA(n_components=p["n_components"], random_state=seed)),
-        ("model", LinearRegression()),
-    ])
+PCA_VARIANCE = [0.80, 0.90, 0.95, 0.99, 0.999]  # pca_poly_enet: share of the variance PCA keeps
 
 
 MODELS = {
-    "linear": dict(family="Linear (PCA reference)", build=_linear, space={}, stochastic=False),
-    "pca_linear": dict(
-        family="PCA", build=_pca_linear, space={"n_components": PCA_COMPONENTS}, stochastic=False
-    ),
     # tuned by 5-fold CV on train instead of the validation year (src/poly_enet.py, ADR-016)
     "poly_enet": dict(
         family="Polynomial + Elastic Net", build=poly_enet.build, tune=poly_enet.cv_tune, stochastic=False,

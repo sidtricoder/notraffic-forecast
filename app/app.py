@@ -621,7 +621,7 @@ with tab_explain:
                 st.plotly_chart(fig_imp, width="stretch")
                 if linear is not None and "pca" in getattr(inner, "named_steps", {}):
                     st.caption(
-                        "PCA + Linear Regression: the regression is fitted on principal components; the "
+                        "PCA pipeline: the regression is fitted on principal components; the "
                         "weights shown are those components mapped back onto the original features."
                     )
             else:
