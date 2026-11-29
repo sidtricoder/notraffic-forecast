@@ -1,0 +1,124 @@
+{
+  "model": "xgboost",
+  "target_form": "change",
+  "target": "traffic_volume",
+  "features": [
+    "lag_1",
+    "lag_2",
+    "lag_3",
+    "lag_24",
+    "lag_168",
+    "roll_mean_3",
+    "roll_std_3",
+    "roll_mean_6",
+    "roll_std_6",
+    "roll_mean_24",
+    "roll_std_24",
+    "hour",
+    "dow",
+    "month",
+    "is_weekend",
+    "is_holiday",
+    "hour_sin",
+    "hour_cos",
+    "dow_sin",
+    "dow_cos",
+    "temp_c_prev",
+    "rain_1h_prev",
+    "snow_1h_prev",
+    "clouds_prev",
+    "wx_prev_clear",
+    "wx_prev_clouds",
+    "wx_prev_drizzle",
+    "wx_prev_fog",
+    "wx_prev_haze",
+    "wx_prev_mist",
+    "wx_prev_rain",
+    "wx_prev_smoke",
+    "wx_prev_snow",
+    "wx_prev_squall",
+    "wx_prev_thunderstorm",
+    "is_snow_prev"
+  ],
+  "trained_on": "train+val",
+  "params": {
+    "objective": "reg:squarederror",
+    "tree_method": "hist",
+    "device": "cpu",
+    "random_state": 42,
+    "learning_rate": 0.1,
+    "n_jobs": 4,
+    "subsample": 1.0,
+    "colsample_bytree": 1.0,
+    "min_child_weight": 1,
+    "reg_alpha": 0.0,
+    "reg_lambda": 1.0,
+    "gamma": 0.0,
+    "max_bin": 256,
+    "n_estimators": 250,
+    "max_depth": 6
+  },
+  "sklearn_version": "1.9.1",
+  "metrics": {
+    "val": {
+      "MAE": 151.3757149835227,
+      "RMSE": 235.64469802611927,
+      "R2": 0.9858700937743206,
+      "MAPE_%": 6.243439314261242,
+      "WAPE": 4.48309243187714,
+      "n": 8591
+    },
+    "test": {
+      "MAE": 139.2700882116254,
+      "RMSE": 216.52307522841178,
+      "R2": 0.987966264375401,
+      "MAPE_%": 5.729931343999526,
+      "WAPE": 4.186208815176107,
+      "n": 6503
+    }
+  },
+  "efficiency": {
+    "fit_s": 2.7333734999992885,
+    "predict_s": 0.028019100020173937,
+    "size_bytes": 1081114
+  },
+  "versions": {
+    "xgboost": "3.4.1",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "joblib": "1.6.0"
+  },
+  "training_splits": {
+    "train": {
+      "rows": 25417,
+      "start": "2012-10-09 09:00:00",
+      "end": "2016-12-31 23:00:00"
+    },
+    "val": {
+      "rows": 8591,
+      "start": "2017-01-01 00:00:00",
+      "end": "2017-12-31 23:00:00"
+    }
+  },
+  "horizon_hours": 1,
+  "preprocessing_limitation": "Short-gap interpolation can use target-hour or later observations in lagged inputs; shared datasets retained for comparability.",
+  "interpolation_audit": {
+    "train": {
+      "rows": 25417,
+      "lag_1_uses_target_or_later": 2308,
+      "any_traffic_input_uses_target_or_later": 2308
+    },
+    "val": {
+      "rows": 8591,
+      "lag_1_uses_target_or_later": 17,
+      "any_traffic_input_uses_target_or_later": 17
+    },
+    "test": {
+      "rows": 6503,
+      "lag_1_uses_target_or_later": 11,
+      "any_traffic_input_uses_target_or_later": 11
+    }
+  },
+  "timing_note": "predict_s measures the complete 6503-row test batch, not single-prediction latency."
+}
