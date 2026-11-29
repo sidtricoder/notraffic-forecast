@@ -2,6 +2,7 @@
 
 ML course project (IIIT-Bangalore, Sem 5, Topic 4: Traffic Prediction).
 Goal: forecast **next-hour traffic volume** on westbound I-94 (Minneapolis–St Paul) from past traffic, calendar and weather information, benchmark PCA / Decision Tree / Random Forest / Boosting models, analyse results, and serve predictions through a UI.
+![I-94 Traffic Counter – MnDOT ATR 301](traffic-counter.png)
 
 ## Team: NoTraffic
 
