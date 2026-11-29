@@ -25,7 +25,7 @@ data/raw/         original downloaded data (not committed)
 data/processed/   cleaned + feature datasets
 notebooks/        EDA, modelling and analysis notebooks
 src/              reusable code (config, data loading, features, models)
-models/           saved trained models
+models/           saved trained models (git-ignored)
 app/              Streamlit UI
 docs/             Obsidian vault: decisions, dataset notes, roadmap, viva prep
 ```
@@ -39,15 +39,46 @@ python -m src.data
 ```
 
 ## Reproducing experiments
-1. `python -m src.preprocess`: cleans the raw data into `data/processed/metro_clean.csv`
-2. `notebooks/01_eda.ipynb`: EDA (regenerate with `python notebooks/build_eda_nb.py`)
-3. `python -m src.split`: builds features (`src/features.py`) and the chronological split, saving `data/processed/{train,val,test}.csv` and `features.json`
-4. `python -m pytest tests -q`: leakage and correctness checks for the features, split and evaluation helpers
-5. `notebooks/02_decision_tree.ipynb`: Decision Tree tuning (validation), final fit (train + val) and test evaluation (~1 min). Saves `models/decision_tree.joblib` and appends to `docs/assets/models/results.csv`. Shared code: `src/evaluate.py` (metrics, baselines, results table) and `src/models.py` (`ChangeFromLastHour` target wrapper)
-6. `notebooks/03_random_forest.ipynb`: Random Forest tuning (`target_form`, `max_depth`, `min_samples_leaf`, `max_features`, `n_estimators` / OOB sweep), train + val refit, and test evaluation. Saves `models/random_forest.joblib` and updates `docs/assets/models/results.csv`
-7. Run `notebooks/04_adaboost.ipynb` and `notebooks/05_gradient_boosting.ipynb` one at a time. Each compares level and change targets on validation, refits the selected configuration, and writes its tuning grid, test predictions, and metrics under `docs/assets/models/`. The fitted model and metadata go into the local `models/` directory.
-8. `python -m src.train --models linear pca_linear`: PCA + Linear Regression and the plain linear reference (random search of `n_components` on validation, train + val refit, test). Writes `results/benchmark.md` with a day-block bootstrap of each model's gain over the best baseline, and exports the models to the dashboard (`docs/assets/models/results.csv`, `predictions/`, `models/<name>.json`). `python -m src.train --report` rebuilds the tables and the export without refitting
-9. `streamlit run app/app.py` launches the forecast, what-if simulator, benchmarking, error analysis, and explainability UI.
+Run every command from the repository root with the virtual environment active. Every step reads the outputs of the steps before it.
+
+### 1. Data, features and split
+1. `python -m src.data` downloads the raw data to `data/raw/metro_interstate.csv`.
+2. `python -m src.preprocess` cleans it into `data/processed/metro_clean.csv` (52,551 hourly rows with quality flags, see ADR-008).
+3. `notebooks/01_eda.ipynb` contains the exploratory analysis. Figures are saved in `docs/assets/eda/`.
+4. `python -m src.split` builds the 36 features (`src/features.py`) and the chronological split: train 2012–2016 (25,417 rows), validation 2017 (8,591), test 2018 (6,503). It saves `data/processed/{train,val,test}.csv` and `features.json`.
+5. `python -m pytest tests -q` runs the leakage and correctness checks for features, split, evaluation, target wrapper and UI helpers.
+
+### 2. Models
+Each model is tuned on validation (2017) only, refitted on train + validation, and scored once on test (2018), using the shared protocol in `src/evaluate.py` (ADR-010). Each run upserts its rows into `docs/assets/models/results.csv`, writes `docs/assets/models/predictions/<model>_test.csv`, and saves `models/<model>.joblib` + `.json` for the UI.
+
+| Step | Command / notebook | Model | Approx. time |
+|---|---|---|---|
+| 6 | `notebooks/02_decision_tree.ipynb` | Decision Tree (ADR-011) | ~1 min |
+| 7 | `notebooks/03_random_forest.ipynb` | Random Forest (ADR-013) | a few min |
+| 8 | `notebooks/04_adaboost.ipynb` | AdaBoost.R2 (ADR-014) | a few min |
+| 9 | `notebooks/05_gradient_boosting.ipynb` | Gradient Boosting (ADR-014) | a few min |
+| 10 | `notebooks/06_xgboost.ipynb` | XGBoost (CPU histogram) | ~1 min |
+| 11 | `python -m src.train --models linear pca_linear` | PCA + Linear Regression and the plain linear reference (ADR-015) | < 1 min |
+
+Run the notebooks one at a time. `python -m src.train --report` rebuilds `results/benchmark.md` and the dashboard export without refitting.
+
+`models/` is git-ignored. A fresh clone has no fitted models until you run steps 6–11 (or open notebook 09, which rebuilds any missing model from its selected configuration and checks it against the saved predictions).
+
+### 3. Final results table
+12. `python -m src.results_table` builds the consolidated test table `docs/assets/models/final_results.{md,csv}` from the saved prediction files. It needs only pandas and numpy and does not fit any model. It reports MAE, RMSE, R², MAPE, WAPE, the gain over the best baseline with a 95% day-block bootstrap interval, and the number of test months each model wins.
+
+### 4. Analyses (B, E, F, per ADR-005)
+These notebooks read the saved predictions and do not change any benchmark result.
+
+13. `notebooks/07_traffic_visualization.ipynb` (B): traffic patterns and actual vs predicted traffic, saved to `docs/assets/analysis/traffic_visualization/`.
+14. `notebooks/08_error_analysis.ipynb` (E): errors by peak/off-peak, day type, hour, previous-hour weather and sudden changes, saved to `docs/assets/analysis/error_analysis/`.
+15. `notebooks/09_model_explainability.ipynb` (F): permutation importance for every model, joint feature-group permutation and local SHAP, saved to `docs/assets/analysis/model_explainability/`. Needs the fitted models (see the note above).
+
+### 5. UI
+16. `streamlit run app/app.py` launches the live forecast and what-if simulator, the benchmark tables, the error analysis and the explainability tabs. It loads every model found in `models/`.
+
+### Report
+The project report is `docs/Report/NoTraffic_Report.pdf`.
 
 Loading a split in a notebook:
 ```python
@@ -56,7 +87,19 @@ X_train, y_train, meta = load_split("train")                  # all 36 features
 X_abl, _, _ = load_split("train", exclude=["weather"])        # ablation by group
 ```
 
-_More steps will be added as the pipeline grows (see `docs/Project/Roadmap.md`)._
+## Results (test, 2018)
+| Model | MAE | RMSE | R² | MAPE % |
+|---|---:|---:|---:|---:|
+| Random Forest | 135.7 | 213.9 | 0.988 | 5.48 |
+| XGBoost | 139.3 | 216.5 | 0.988 | 5.73 |
+| Gradient Boosting | 152.8 | 233.1 | 0.986 | 6.55 |
+| Decision Tree | 153.1 | 237.8 | 0.985 | 6.36 |
+| AdaBoost.R2 | 212.9 | 294.6 | 0.978 | 10.93 |
+| Best baseline (hour × weekday mean) | 267.2 | 468.5 | 0.944 | 11.57 |
+| Linear Regression | 269.2 | 381.7 | 0.963 | 13.64 |
+| PCA + Linear Regression | 293.7 | 440.5 | 0.950 | 14.31 |
+
+Full table with confidence intervals: `docs/assets/models/final_results.md`.
 
 ## Documentation
 Open the `docs/` folder as a vault in Obsidian and start from `Home.md`.

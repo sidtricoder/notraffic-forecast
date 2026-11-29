@@ -30,10 +30,12 @@ from src.ui_helpers import (
     compute_single_shap,
     discover_models,
     display_model_name,
+    features_used,
     infer_weather_main,
     linear_effective_weights,
     load_results_table,
     load_test_predictions,
+    load_traffic_series,
     load_weather_categories,
 )
 
@@ -69,6 +71,16 @@ def get_meta():
     return load_feature_groups(), load_weather_categories()
 
 
+@st.cache_data
+def get_traffic():
+    return load_traffic_series()
+
+
+@st.cache_data(show_spinner=False)
+def get_features_used(model_key: str):
+    return features_used(get_models()[model_key]["model"])
+
+
 @st.cache_data(show_spinner=False)
 def get_cached_shap(model_key: str, split: str, timestamp: str, _X_row: pd.DataFrame):
     return compute_single_shap(get_models()[model_key]["model"], _X_row)
@@ -77,6 +89,7 @@ def get_cached_shap(model_key: str, split: str, timestamp: str, _X_row: pd.DataF
 models = get_models()
 results_df = get_results()
 preds_dict = get_predictions()
+traffic = get_traffic()
 feature_groups, weather_cats = get_meta()
 group_of = {col: grp for grp, cols in feature_groups.items() for col in cols}
 
@@ -183,119 +196,209 @@ with tab_forecast:
     actual_val = float(y_split.loc[ts])
     X_row = row.to_frame().T
 
-    # Predictions from all loaded models
-    model_preds = {}
-    for k, info in models.items():
-        model_preds[k] = float(info["model"].predict(X_row)[0])
+    model_preds = {k: float(info["model"].predict(X_row)[0]) for k, info in models.items()}
 
-    # Top KPI strip
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Actual Volume (T)", f"{actual_val:,.0f} veh/h")
-    if selected_key and selected_key in model_preds:
-        p_sel = model_preds[selected_key]
-        k2.metric(
-            f"{models[selected_key]['display_name']} Forecast",
-            f"{p_sel:,.0f} veh/h",
-            delta=f"{p_sel - actual_val:+.0f} vs actual",
-            delta_color="off",
-        )
-    else:
-        k2.metric("Selected Model Forecast", "N/A")
-    k3.metric("Last Hour (lag_1)", f"{row['lag_1']:,.0f} veh/h")
-    k4.metric("Same Hour Last Week (lag_168)", f"{row['lag_168']:,.0f} veh/h")
+    # The KPIs and the chart sit above the simulator controls but must show the simulated
+    # forecast, so reserve their place now and fill them after the controls are read.
+    kpi_area = st.container()
+    chart_area = st.container()
 
-    # 48-hour context plot
-    win_start = ts - pd.Timedelta(hours=48)
-    hist_y = y_split.loc[win_start:ts]
-    fig_ctx = go.Figure()
-    fig_ctx.add_trace(
-        go.Scatter(
-            x=hist_y.index,
-            y=hist_y.values,
-            mode="lines+markers",
-            name="Actual Traffic",
-            line=dict(color="#1f77b4", width=2.5),
-            marker=dict(size=4),
-        )
-    )
-    palette = px.colors.qualitative.Set1
-    for i, (k, pred_v) in enumerate(model_preds.items()):
-        fig_ctx.add_trace(
-            go.Scatter(
-                x=[ts],
-                y=[pred_v],
-                mode="markers",
-                name=f"Pred: {models[k]['display_name']} ({pred_v:,.0f})",
-                marker=dict(size=12, symbol="diamond", color=palette[i % len(palette)]),
-            )
-        )
-    fig_ctx.update_layout(
-        title=f"Preceding 48 Hours & Target Hour Forecast ({ts:%Y-%m-%d %H:00})",
-        xaxis_title="Hour",
-        yaxis_title="Traffic Volume (veh/h)",
-        height=380,
-        margin=dict(l=20, r=20, t=50, b=20),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-    )
-    st.plotly_chart(fig_ctx, width="stretch")
-
-    # What-If Weather & Calendar Simulator
+    # ---------------------------------------------------------- What-If controls
     st.markdown("### What-If Weather & Calendar Simulator")
     st.caption(
-        "Adjust previous-hour weather (`T-1`), holiday status, or `lag_1` traffic to test how the pipeline responds."
+        "Adjust previous-hour weather (`T-1`), holiday status, or `lag_1` traffic. The forecast cards, "
+        "the chart and the table below update with the simulated inputs."
     )
-    cur_wx = infer_weather_main(row, weather_cats)
+    # Keys include the target hour, so every new hour starts from its real inputs.
+    wk = f"{split_name}_{ts:%Y%m%d%H}"
+    defaults = {
+        f"wx_{wk}": infer_weather_main(row, weather_cats),
+        f"hol_{wk}": bool(int(row["is_holiday"])),
+        f"temp_{wk}": float(np.clip(round(row["temp_c_prev"] * 2) / 2, -30.0, 40.0)),
+        f"clouds_{wk}": int(np.clip(round(row["clouds_prev"] / 5) * 5, 0, 100)),
+        f"snow_{wk}": float(np.clip(round(row["snow_1h_prev"], 1), 0.0, 15.0)),
+        f"rain_{wk}": float(np.clip(round(row["rain_1h_prev"] * 2) / 2, 0.0, 50.0)),
+        f"lag1_{wk}": float(round(row["lag_1"], 0)),
+    }
+    for key, value in defaults.items():
+        st.session_state.setdefault(key, value)
+
+    def _reset_what_if():
+        for key, value in defaults.items():
+            st.session_state[key] = value
+
     w1, w2, w3, w4 = st.columns(4)
     with w1:
-        sim_wx = st.selectbox(
-            "Weather Condition (T-1)",
-            options=weather_cats,
-            index=weather_cats.index(cur_wx) if cur_wx in weather_cats else 0,
-        )
-        sim_holiday = st.checkbox("Public Holiday", value=bool(int(row["is_holiday"])))
+        sim_wx = st.selectbox("Weather Condition (T-1)", options=weather_cats, key=f"wx_{wk}")
+        sim_holiday = st.checkbox("Public Holiday", key=f"hol_{wk}")
     with w2:
-        default_temp = float(np.clip(round(row["temp_c_prev"], 1), -30.0, 40.0))
-        default_clouds = int(np.clip(round(row["clouds_prev"]), 0, 100))
-        sim_temp = st.slider("Temp (°C, T-1)", -30.0, 40.0, default_temp, 0.5)
-        sim_clouds = st.slider("Cloud Cover (%)", 0, 100, default_clouds, 5)
+        sim_temp = st.slider("Temp (°C, T-1)", -30.0, 40.0, step=0.5, key=f"temp_{wk}")
+        sim_clouds = st.slider("Cloud Cover (%)", 0, 100, step=5, key=f"clouds_{wk}")
     with w3:
-        sim_snow = st.slider("Snow (mm/h, T-1)", 0.0, 15.0, float(round(row["snow_1h_prev"], 2)), 0.1)
-        sim_rain = st.slider("Rain (mm/h, T-1)", 0.0, 50.0, float(round(row["rain_1h_prev"], 2)), 0.5)
+        sim_snow = st.slider("Snow (mm/h, T-1)", 0.0, 15.0, step=0.1, key=f"snow_{wk}")
+        sim_rain = st.slider("Rain (mm/h, T-1)", 0.0, 50.0, step=0.5, key=f"rain_{wk}")
     with w4:
         sim_lag1 = st.number_input(
-            "Previous Hour Volume (lag_1)",
-            min_value=0.0,
-            max_value=8000.0,
-            value=float(round(row["lag_1"], 0)),
-            step=50.0,
+            "Previous Hour Volume (lag_1)", min_value=0.0, max_value=8000.0, step=50.0, key=f"lag1_{wk}"
         )
+        st.button("Reset to actual inputs", on_click=_reset_what_if, width="stretch")
 
-    X_sim = apply_what_if(
-        row,
-        weather_cats,
-        temp_c=sim_temp,
-        rain_1h=sim_rain,
-        snow_1h=sim_snow,
-        clouds=sim_clouds,
-        weather_main=sim_wx,
-        is_holiday=int(sim_holiday),
-        lag_1=sim_lag1,
-    )
+    # Only pass the inputs the user actually changed, so untouched features keep their exact values.
+    def _changed(key, current):
+        return current != defaults[key]
+
+    overrides = {}
+    if _changed(f"wx_{wk}", sim_wx):
+        overrides["weather_main"] = sim_wx
+    if _changed(f"hol_{wk}", sim_holiday):
+        overrides["is_holiday"] = int(sim_holiday)
+    if _changed(f"temp_{wk}", sim_temp):
+        overrides["temp_c"] = sim_temp
+    if _changed(f"clouds_{wk}", sim_clouds):
+        overrides["clouds"] = sim_clouds
+    if _changed(f"snow_{wk}", sim_snow):
+        overrides["snow_1h"] = sim_snow
+    if _changed(f"rain_{wk}", sim_rain):
+        overrides["rain_1h"] = sim_rain
+    if _changed(f"lag1_{wk}", sim_lag1):
+        overrides["lag_1"] = sim_lag1
+    simulating = bool(overrides)
+
+    X_sim = apply_what_if(row, weather_cats, history=traffic, timestamp=ts, **overrides)
+    sim_preds = {k: float(info["model"].predict(X_sim)[0]) for k, info in models.items()}
+
+    # Which of the changed inputs each model can respond to at all.
+    input_cols = {
+        "weather_main": ("Weather condition", [c for c in X_split.columns if c.startswith("wx_prev_")] + ["is_snow_prev"]),
+        "is_holiday": ("Public holiday", ["is_holiday"]),
+        "temp_c": ("Temperature", ["temp_c_prev"]),
+        "clouds": ("Cloud cover", ["clouds_prev"]),
+        "snow_1h": ("Snow", ["snow_1h_prev", "is_snow_prev"]),
+        "rain_1h": ("Rain", ["rain_1h_prev"]),
+        "lag_1": ("Previous hour volume", ["lag_1"]),
+    }
+    ignored_notes = []
+    for k, info in models.items():
+        used = get_features_used(k)
+        if used is None:
+            continue
+        ignored = [label for name, (label, cols) in input_cols.items() if name in overrides and not set(cols) & used]
+        if ignored:
+            ignored_notes.append(f"**{info['display_name']}** never splits on: {', '.join(ignored)}")
 
     if models:
-        sim_rows = []
-        for k, info in models.items():
-            orig_p = model_preds[k]
-            sim_p = float(info["model"].predict(X_sim)[0])
-            sim_rows.append(
-                {
-                    "Model": info["display_name"],
-                    "Original Forecast": round(orig_p, 1),
-                    "Simulated Forecast": round(sim_p, 1),
-                    "Difference": round(sim_p - orig_p, 1),
-                }
-            )
+        sim_rows = [
+            {
+                "Model": info["display_name"],
+                "Original Forecast": round(model_preds[k], 1),
+                "Simulated Forecast": round(sim_preds[k], 1),
+                "Difference": round(sim_preds[k] - model_preds[k], 1),
+            }
+            for k, info in models.items()
+        ]
         st.dataframe(pd.DataFrame(sim_rows), width="stretch", hide_index=True)
+        if ignored_notes:
+            st.info(
+                "Some changed inputs cannot affect some models, because the fitted trees never use them, "
+                "so their forecast stays the same:\n\n- " + "\n- ".join(ignored_notes) + "\n\n"
+                "This is the model's behaviour, not a UI fault: at a one-hour horizon weather and holidays add "
+                "almost nothing once the last hours of traffic are known (Analysis F)."
+            )
+        if "lag_1" in overrides:
+            st.caption(
+                "Changing `lag_1` also updates the 3-, 6- and 24-hour rolling means and standard deviations, "
+                "which include the previous hour."
+            )
+
+    # ---------------------------------------------------------- KPIs (filled above the controls)
+    with kpi_area:
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Actual Volume (T)", f"{actual_val:,.0f} veh/h")
+        if selected_key and selected_key in model_preds:
+            name = models[selected_key]["display_name"]
+            p_orig = model_preds[selected_key]
+            k2.metric(
+                f"{name} Forecast",
+                f"{p_orig:,.0f} veh/h",
+                delta=f"{p_orig - actual_val:+.0f} vs actual",
+                delta_color="off",
+            )
+            if simulating:
+                p_sim = sim_preds[selected_key]
+                k3.metric(
+                    f"{name} What-If Forecast",
+                    f"{p_sim:,.0f} veh/h",
+                    delta=f"{p_sim - p_orig:+.0f} vs original",
+                    delta_color="off",
+                )
+            else:
+                k3.metric("Last Hour (lag_1)", f"{row['lag_1']:,.0f} veh/h")
+        else:
+            k2.metric("Selected Model Forecast", "N/A")
+            k3.metric("Last Hour (lag_1)", f"{row['lag_1']:,.0f} veh/h")
+        k4.metric("Same Hour Last Week (lag_168)", f"{row['lag_168']:,.0f} veh/h")
+
+    # ---------------------------------------------------------- 48-hour context chart
+    with chart_area:
+        win = traffic.loc[ts - pd.Timedelta(hours=48): ts - pd.Timedelta(hours=1)]
+        fig_ctx = go.Figure()
+        fig_ctx.add_trace(
+            go.Scatter(
+                x=win.index,
+                y=win.values,
+                mode="lines+markers",
+                name="Actual traffic",
+                line=dict(color="#1f77b4", width=2.5),
+                marker=dict(size=4),
+                connectgaps=False,  # missing hours break the line instead of being bridged
+            )
+        )
+        fig_ctx.add_trace(
+            go.Scatter(
+                x=[ts], y=[actual_val], mode="markers", name=f"Actual at T ({actual_val:,.0f})",
+                marker=dict(size=11, symbol="circle", color="#1f77b4", line=dict(color="white", width=1.5)),
+            )
+        )
+        palette = px.colors.qualitative.Set1
+        for i, (k, pred_v) in enumerate(model_preds.items()):
+            color = palette[i % len(palette)]
+            fig_ctx.add_trace(
+                go.Scatter(
+                    x=[ts], y=[pred_v], mode="markers",
+                    name=f"{models[k]['display_name']} ({pred_v:,.0f})",
+                    marker=dict(size=12, symbol="diamond", color=color),
+                )
+            )
+            if simulating:
+                fig_ctx.add_trace(
+                    go.Scatter(
+                        x=[ts], y=[sim_preds[k]], mode="markers",
+                        name=f"{models[k]['display_name']} what-if ({sim_preds[k]:,.0f})",
+                        marker=dict(size=14, symbol="diamond-open", color=color, line=dict(width=2.5)),
+                    )
+                )
+        if "lag_1" in overrides:
+            t1 = ts - pd.Timedelta(hours=1)
+            fig_ctx.add_trace(
+                go.Scatter(
+                    x=[t1, ts], y=[sim_lag1, sim_preds.get(selected_key, sim_lag1)], mode="lines+markers",
+                    name=f"What-if lag_1 ({sim_lag1:,.0f})",
+                    line=dict(color="#d62728", dash="dot", width=2), marker=dict(size=9, symbol="x"),
+                )
+            )
+        fig_ctx.add_vline(x=ts, line=dict(color="#999999", dash="dash", width=1))
+        fig_ctx.update_layout(
+            title=f"Preceding 48 Hours & Target Hour Forecast ({ts:%Y-%m-%d %H:00})",
+            xaxis_title="Hour",
+            yaxis_title="Traffic Volume (veh/h)",
+            height=400,
+            margin=dict(l=20, r=20, t=50, b=20),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        )
+        st.plotly_chart(fig_ctx, width="stretch")
+        n_missing = int(win.isna().sum())
+        if n_missing:
+            st.caption(f"Breaks in the line are {n_missing} hour(s) with no recorded traffic in the source data.")
 
 # ------------------------------------------------------------------ Tab 2: Benchmarking
 with tab_bench:

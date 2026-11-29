@@ -13,8 +13,10 @@ from src.ui_helpers import (
     build_segment_comparison,
     compute_single_shap,
     discover_models,
+    features_used,
     infer_weather_main,
     linear_effective_weights,
+    load_traffic_series,
     load_weather_categories,
 )
 
@@ -102,3 +104,51 @@ def test_linear_effective_weights_match_pipeline():
     intercept = model.predict(X.iloc[[0]])[0] - lin["weights"] @ X.iloc[0].to_numpy()
     np.testing.assert_allclose(X.to_numpy() @ lin["weights"] + intercept, model.predict(X))
     assert linear_effective_weights(DecisionTreeRegressor().fit(X, y)) is None
+
+
+def test_what_if_lag_1_updates_rolling_windows():
+    X_val, _, _ = load_split("val")
+    cats = load_weather_categories()
+    traffic = load_traffic_series()
+    ts = X_val.index[500]
+    row = X_val.loc[ts]
+
+    # With the real last-hour value, the recomputed windows reproduce the stored features.
+    same = apply_what_if(row, cats, lag_1=float(row["lag_1"]), history=traffic, timestamp=ts).iloc[0]
+    for w in (3, 6, 24):
+        assert np.isclose(same[f"roll_mean_{w}"], row[f"roll_mean_{w}"])
+        assert np.isclose(same[f"roll_std_{w}"], row[f"roll_std_{w}"])
+
+    new = apply_what_if(row, cats, lag_1=float(row["lag_1"]) + 300.0, history=traffic, timestamp=ts).iloc[0]
+    for w in (3, 6, 24):
+        assert np.isclose(new[f"roll_mean_{w}"], row[f"roll_mean_{w}"] + 300.0 / w)
+    assert new["lag_2"] == row["lag_2"]
+
+
+def test_load_traffic_series_keeps_gaps_as_nan():
+    traffic = load_traffic_series()
+    assert traffic.index.freq == "h"
+    assert traffic.isna().any()  # long gaps stay missing, so plots break instead of bridging
+
+
+def test_features_used_for_tree_models_and_pipelines():
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame({"lag_1": rng.normal(size=200), "hour": rng.integers(0, 24, 200), "noise": rng.normal(size=200)})
+    y = 3 * X["hour"] + rng.normal(scale=0.01, size=200)
+
+    from sklearn.ensemble import AdaBoostRegressor, GradientBoostingRegressor, RandomForestRegressor
+    from sklearn.linear_model import LinearRegression
+
+    stump = DecisionTreeRegressor(max_depth=1, random_state=0).fit(X, y)
+    assert features_used(stump) == {"hour"}
+
+    wrapped = ChangeFromLastHour(DecisionTreeRegressor(max_depth=1, random_state=0)).fit(X, y)
+    assert "lag_1" in features_used(wrapped)  # the anchor is always used
+
+    for est in (RandomForestRegressor(n_estimators=5, max_depth=2, random_state=0),
+                GradientBoostingRegressor(n_estimators=5, max_depth=2, random_state=0),
+                AdaBoostRegressor(DecisionTreeRegressor(max_depth=2), n_estimators=5, random_state=0)):
+        used = features_used(est.fit(X, y))
+        assert used is not None and "hour" in used and used <= set(X.columns)
+
+    assert features_used(LinearRegression().fit(X, y)) is None  # linear models use every input

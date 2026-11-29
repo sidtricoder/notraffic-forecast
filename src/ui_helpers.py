@@ -9,9 +9,11 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from src.config import DATA_PROCESSED, MODELS_DIR
+from src.config import DATA_PROCESSED, MODELS_DIR, TARGET
 from src.evaluate import RESULTS_CSV, RESULTS_DIR, error_by_segment
-from src.split import load_feature_groups, load_split
+from src.split import load_clean, load_feature_groups, load_split
+
+ROLL_WINDOWS = (3, 6, 24)  # must match src/features.py
 
 
 PREDICTIONS_DIR = RESULTS_DIR / "predictions"
@@ -82,8 +84,16 @@ def apply_what_if(
     weather_main: str | None = None,
     is_holiday: int | None = None,
     lag_1: float | None = None,
+    history: pd.Series | None = None,
+    timestamp: pd.Timestamp | None = None,
 ) -> pd.DataFrame:
-    """Return a single-row DataFrame with requested What-If overrides applied."""
+    """Return a single-row DataFrame with requested What-If overrides applied.
+
+    ``lag_1`` is also the newest value in every rolling window, so when ``history``
+    (hourly traffic, see ``load_traffic_series``) and the target ``timestamp`` are given,
+    the rolling means and standard deviations are recomputed with the new last-hour value.
+    Without them only ``lag_1`` changes, which leaves the row internally inconsistent.
+    """
     modified = row.copy()
     if temp_c is not None and "temp_c_prev" in modified.index:
         modified["temp_c_prev"] = float(temp_c)
@@ -97,6 +107,8 @@ def apply_what_if(
         modified["is_holiday"] = int(is_holiday)
     if lag_1 is not None and "lag_1" in modified.index:
         modified["lag_1"] = float(lag_1)
+        if history is not None and timestamp is not None:
+            _recompute_rolling(modified, history, pd.Timestamp(timestamp), float(lag_1))
 
     if weather_main is not None:
         for cat in categories:
@@ -110,6 +122,79 @@ def apply_what_if(
         modified["is_snow_prev"] = 1.0 if (cur_wx == "Snow" or cur_snow > 0.0) else 0.0
 
     return modified.to_frame().T.astype(float)
+
+
+def _recompute_rolling(modified: pd.Series, history: pd.Series, ts: pd.Timestamp, lag_1: float) -> None:
+    """Rebuild ``roll_mean_w`` / ``roll_std_w`` (window T-w .. T-1) with T-1 set to ``lag_1``."""
+    for w in ROLL_WINDOWS:
+        mean_col, std_col = f"roll_mean_{w}", f"roll_std_{w}"
+        if mean_col not in modified.index:
+            continue
+        idx = pd.date_range(ts - pd.Timedelta(hours=w), ts - pd.Timedelta(hours=1), freq="h")
+        window = history.reindex(idx).astype(float)
+        window.iloc[-1] = lag_1
+        if window.isna().any():  # window reaches into a gap: keep the stored values
+            continue
+        modified[mean_col] = float(window.mean())
+        if std_col in modified.index:
+            modified[std_col] = float(window.std())
+
+
+def load_traffic_series() -> pd.Series:
+    """Hourly traffic from the cleaned data on a complete hourly index (NaN inside long gaps).
+
+    Unlike a split, this keeps hours that are observed but not used as model rows, so a
+    context plot shows the real series and breaks its line only where data is missing.
+    """
+    return load_clean()[TARGET].astype(float).asfreq("h")
+
+
+def _named_features(est: Any, names: np.ndarray) -> set[str] | None:
+    tree = getattr(est, "tree_", None)
+    if tree is not None:
+        return {str(names[i]) for i in tree.feature if i >= 0}
+    if hasattr(est, "get_booster"):  # XGBoost
+        try:
+            scores = est.get_booster().get_score(importance_type="weight")
+        except Exception:
+            return None
+        out = set()
+        for key in scores:
+            if key in set(map(str, names)):
+                out.add(key)
+            elif key.startswith("f") and key[1:].isdigit() and int(key[1:]) < len(names):
+                out.add(str(names[int(key[1:])]))
+        return out
+    sub = getattr(est, "estimators_", None)
+    if sub is not None:
+        out: set[str] = set()
+        for e in np.ravel(np.asarray(sub, dtype=object)):
+            got = _named_features(e, names)
+            if got is None:
+                return None
+            out |= got
+        return out
+    return None
+
+
+def features_used(model_obj: Any) -> set[str] | None:
+    """Input features a fitted model can respond to, or ``None`` if it may use all of them.
+
+    Trees and tree ensembles only react to features they split on; a what-if change to any
+    other input cannot move their forecast. ``ChangeFromLastHour`` always uses its anchor
+    (``lag_1``) because the forecast is ``lag_1 + change``. Linear and PCA pipelines use every
+    input, so they return ``None``.
+    """
+    inner, extra = model_obj, set()
+    if hasattr(model_obj, "estimator_") and hasattr(model_obj, "anchor"):
+        inner, extra = model_obj.estimator_, {model_obj.anchor}
+    names = getattr(model_obj, "feature_names_in_", None)
+    if names is None:
+        names = getattr(inner, "feature_names_in_", None)
+    if names is None:
+        return None
+    got = _named_features(inner, np.asarray(names))
+    return None if got is None else got | extra
 
 
 def linear_effective_weights(model_obj: Any) -> dict[str, np.ndarray] | None:
