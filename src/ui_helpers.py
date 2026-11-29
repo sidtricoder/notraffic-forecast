@@ -172,7 +172,8 @@ def compute_single_shap(model_obj: Any, X_row: pd.DataFrame) -> tuple[pd.DataFra
       contributes ``w_j * (x_j - training mean_j)`` and the base value is the prediction at
       the training mean, so ``base + sum(contributions)`` equals the model's output.
     - Tree models: ``shap.TreeExplainer``.
-    - Anything else: falls back to feature importance (base value NaN).
+    Raises RuntimeError when a valid local explanation is unavailable. Native global
+    feature importance is not a substitute for signed local contributions.
     """
     is_change = hasattr(model_obj, "estimator_") and hasattr(model_obj, "anchor")
     inner = model_obj.estimator_ if is_change else model_obj
@@ -190,10 +191,12 @@ def compute_single_shap(model_obj: Any, X_row: pd.DataFrame) -> tuple[pd.DataFra
         explainer = shap.TreeExplainer(inner)
         sv = explainer.shap_values(X_row)
         base = float(np.asarray(explainer.expected_value, dtype=float).reshape(-1)[0])
+        values = np.asarray(sv, dtype=float).reshape(-1)
+        if len(values) != X_row.shape[1] or not np.isfinite(values).all() or not np.isfinite(base):
+            raise ValueError("explainer returned invalid local contributions")
         return _contribution_frame(X_row, sv), base, is_change
-    except Exception:
-        importances = getattr(inner, "feature_importances_", np.zeros(X_row.shape[1]))
-        return _contribution_frame(X_row, importances), float("nan"), is_change
+    except Exception as exc:
+        raise RuntimeError(f"Local Tree SHAP unavailable for {type(inner).__name__}: {exc}") from exc
 
 
 def build_segment_comparison(
