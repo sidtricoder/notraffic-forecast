@@ -4,7 +4,7 @@ For each model:
 1. Tune: ``N_ITER`` random settings from ``MODELS[name]["space"]``. Each is fitted on
    **train** (2012-16) and scored on **validation** (2017). The best validation MAE wins.
    The test set is never used here. A model whose registry entry has ``tune`` brings its
-
+   own selection instead (``poly_enet``: 5-fold CV on train, ``src/poly_enet.py``).
 2. Final fit: the chosen settings are refitted on **train + validation** and scored
    once on **test** (2018). Stochastic models are refitted with seeds 0, 1, 2 and
    reported as mean ± std. The seed-0 model is saved.
@@ -39,7 +39,7 @@ import numpy as np
 import pandas as pd
 import sklearn
 from sklearn.exceptions import InconsistentVersionWarning
-from sklearn.model_selection import ParameterGrid, ParameterSampler
+from sklearn.model_selection import ParameterSampler
 
 from src import evaluate as ev
 from src.config import MODELS_DIR, RANDOM_STATE, ROOT, TARGET
@@ -73,6 +73,9 @@ def _latency_ms(model, X: pd.DataFrame) -> dict:
     return {"batch_ms_per_row": batch, "single_row_ms": float(np.median(single))}
 
 
+def _pca_components(model):
+    pca = getattr(model, "named_steps", {}).get("pca") if hasattr(model, "named_steps") else None
+    return int(pca.n_components_) if pca is not None else None
 
 
 def _cache(name: str, kind: str):
@@ -105,10 +108,7 @@ def run_model(name: str, data, n_iter: int = N_ITER) -> dict:
         print(f"  [{name}] chosen by CV: {params}", flush=True)
     else:
         space = spec["space"]
-        if name in {"poly_enet", "pca_poly_enet"}:
-            candidates = list(ParameterGrid(space))  # exhaustive 48-setting degree-1/2 grid
-        else:
-            candidates = list(ParameterSampler(space, n_iter=n_iter, random_state=RANDOM_STATE)) if space else [{}]
+        candidates = list(ParameterSampler(space, n_iter=n_iter, random_state=RANDOM_STATE)) if space else [{}]
         tpath = _cache(name, "trials.jsonl")
         done = {json.dumps(t["params"], sort_keys=True, default=str): t for t in _read_jsonl(tpath)}
         trials = []
@@ -118,24 +118,11 @@ def run_model(name: str, data, n_iter: int = N_ITER) -> dict:
                 t = time.perf_counter()
                 m = spec["build"](params, SEEDS[0]).fit(Xtr, ytr)
                 fit_s = time.perf_counter() - t
-                n_terms = int(m.named_steps["poly"].n_output_features_) if "poly" in m.named_steps else Xtr.shape[1]
-                done[key] = {"params": params, "n_terms": n_terms, "n_components": int(m.named_steps["pca"].n_components_) if "pca" in m.named_steps else None, "fit_s": fit_s, **metrics(yva, m.predict(Xva))}
+                done[key] = {"params": params, "fit_s": fit_s, **metrics(yva, m.predict(Xva))}
                 _append_jsonl(tpath, done[key])
                 print(f"  [{name}] trial {i + 1}/{len(candidates)} val MAE {done[key]['MAE']:.1f}  ({fit_s:.1f}s)  {params}", flush=True)
             trials.append(done[key])
-        if name in {"poly_enet", "pca_poly_enet"}:
-            tuning_grid = pd.DataFrame([
-                {"i": i, "n_terms": t.get("n_terms", 0), "degree": t["params"]["degree"], "l1": t["params"]["l1"],
-                 "l2": t["params"]["l2"], "val_MAE": t["MAE"]}
-                for i, t in enumerate(trials)
-            ])
-            chosen = ev.select_config(
-                tuning_grid, score="val_MAE", tolerance=0.01,
-                simplicity=[("degree", True), ("n_terms", True), ("l1", False), ("l2", False)],
-            )
-            params = trials[int(chosen["i"])]["params"]
-        else:
-            params = min(trials, key=lambda r: r["MAE"])["params"]
+        params = min(trials, key=lambda r: r["MAE"])["params"]
 
     # validation predictions of the chosen settings (train-only fit)
     vpath = _cache(name, "valpred.csv")
@@ -174,6 +161,7 @@ def run_model(name: str, data, n_iter: int = N_ITER) -> dict:
         "name": name,
         "family": spec["family"],
         "best_params": params,
+        "pca_components": _pca_components(saved),
         "n_trials": len(trials),
         "val": {k: v for k, v in metrics(yva, val_pred).items() if k != "n"},
         "test_mean": {k: float(np.mean([r[k] for r in per_seed])) for k in keys},
@@ -221,6 +209,8 @@ def export_dashboard(name: str, results_dir=None, preds_dir=None, models_dir=Non
                          if isinstance(w.message, InconsistentVersionWarning)), sklearn.__version__)
 
     options = {**r["best_params"], "target_form": "level"}
+    if r.get("pca_components") is not None:
+        options["pca_components"] = r["pca_components"]
     fit_s = r["test_mean"]["fit_s"]
     predict_s = r["batch_ms_per_row"] * len(test) / 1000
     val_row = ev.result_row(name, "val", val["y"], val["pred"], trained_on="train", **options)
@@ -234,19 +224,11 @@ def export_dashboard(name: str, results_dir=None, preds_dir=None, models_dir=Non
         pred_dir / f"{name}_test.csv")
 
     features = getattr(model, "feature_names_in_", None)
-    pipeline = None
-    if name == "pca_poly_enet":
-        fitted = joblib.load(model_path)
-        pipeline = {"steps": [step for step, _ in fitted.steps],
-                    "pca_variance_threshold": float(fitted.named_steps["pca"].n_components) if isinstance(fitted.named_steps["pca"].n_components, float) else None,
-                    "pca_components_fitted": int(fitted.named_steps["pca"].n_components_),
-                    "polynomial_terms": int(fitted.named_steps["poly"].n_output_features_)}
     meta = {
         "model": name, "family": r["family"], "target_form": "level", "target": TARGET,
         "features": [str(f) for f in features] if features is not None else None,
         "trained_on": "train+val", "params": r["best_params"],
-        **({"pipeline": pipeline} if pipeline is not None else {}),
-        "sklearn_version": trained_with,
+        "pca_components": r.get("pca_components"), "sklearn_version": trained_with,
         "metrics": {row["split"]: {k: row[k] for k in ev.METRIC_COLS} for row in (val_row, test_row)},
         "efficiency": {"fit_s": fit_s, "predict_s": predict_s, "size_bytes": model_path.stat().st_size},
     }
@@ -274,6 +256,7 @@ def report() -> pd.DataFrame:
             "gain_vs_best_baseline": boot.get("mae_gain"), "gain_ci_low": boot.get("ci_low"),
             "gain_ci_high": boot.get("ci_high"), "gain_pct": boot.get("gain_pct"),
             "fit_s": tm["fit_s"], "single_row_ms": r["single_row_ms"], "size_mb": r["size_mb"],
+            "pca_components": r.get("pca_components"),
         })
         for by in ("period", "daytype", "month"):
             for seg, v in segment_mae(p["y"], p["pred"], by).items():

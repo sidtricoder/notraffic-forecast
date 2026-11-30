@@ -1,7 +1,7 @@
 # Traffic Volume Prediction — Metro Interstate I-94
 
 ML course project (IIIT-Bangalore, Sem 5, Topic 4: Traffic Prediction).
-Goal: forecast **next-hour traffic volume** on westbound I-94 (Minneapolis–St Paul) from past traffic, calendar and weather information, benchmark Decision Tree / Random Forest / Boosting / Polynomial Regression models, including a PCA + Polynomial Regression variant, analyse results, and serve predictions through a UI.
+Goal: forecast **next-hour traffic volume** on westbound I-94 (Minneapolis–St Paul) from past traffic, calendar and weather information, benchmark PCA / Decision Tree / Random Forest / Boosting models, analyse results, and serve predictions through a UI.
 ![I-94 Traffic Counter – MnDOT ATR 301](traffic-counter.png)
 
 ## Team: NoTraffic
@@ -52,7 +52,7 @@ Run every command from the repository root with the virtual environment active. 
 5. `python -m pytest tests -q` runs the leakage and correctness checks for features, split, evaluation, target wrapper and UI helpers.
 
 ### 2. Models
-Each model is tuned on the 2017 validation year only. Both polynomial models with Elastic Net search degrees 1 and 2 without cross-validation. The PCA variant applies StandardScaler → PCA (99.9% variance) before polynomial expansion. Models are refitted on train + validation and scored once on test (2018), using the shared protocol in `src/evaluate.py` (ADR-010). Each run upserts its rows into `docs/assets/models/results.csv`, writes `docs/assets/models/predictions/<model>_test.csv`, and saves `models/<model>.joblib` + `.json` for the UI.
+Each model is tuned on validation (2017) only (the two polynomial models by 5-fold cross-validation on 2012–2016 instead), refitted on train + validation, and scored once on test (2018), using the shared protocol in `src/evaluate.py` (ADR-010). Each run upserts its rows into `docs/assets/models/results.csv`, writes `docs/assets/models/predictions/<model>_test.csv`, and saves `models/<model>.joblib` + `.json` for the UI.
 
 | Step | Command / notebook | Model | Approx. time |
 |---|---|---|---|
@@ -61,8 +61,7 @@ Each model is tuned on the 2017 validation year only. Both polynomial models wit
 | 8 | `notebooks/04_adaboost.ipynb` | AdaBoost.R2 (ADR-014) | a few min |
 | 9 | `notebooks/05_gradient_boosting.ipynb` | Gradient Boosting (ADR-014) | a few min |
 | 10 | `notebooks/06_xgboost.ipynb` | XGBoost (CPU histogram) | ~1 min |
-| 11 | `python -m src.train --models poly_enet` | Polynomial Regression (Elastic Net), degree 1–2 tuned on 2017 validation (ADR-016) | a few min |
-| 12 | `python -m src.train --models pca_poly_enet` | PCA (99.9% variance) + Polynomial Regression + Elastic Net, degree 1–2, 2017 validation only | a few min |
+| 11 | `python -m src.train --models poly_enet pca_poly_enet` | Polynomial Regression (Elastic Net) with and without PCA, tuned by 5-fold CV (ADR-016) | ~1 h |
 
 Run the notebooks one at a time. `python -m src.train --report` rebuilds `results/benchmark.md` and the dashboard export without refitting.
 
@@ -99,8 +98,8 @@ X_abl, _, _ = load_split("train", exclude=["weather"])        # ablation by grou
 | XGBoost | 139.3 | 216.5 | 0.988 | 5.73 |
 | Gradient Boosting | 152.8 | 233.1 | 0.986 | 6.55 |
 | Decision Tree | 153.1 | 237.8 | 0.985 | 6.36 |
-| Polynomial Regression (Elastic Net) | 172.2 | 257.1 | 0.983 | 8.12 |
-| PCA + Polynomial Regression (Elastic Net) | 180.2 | 269.2 | 0.981 | 8.44 |
+| Polynomial Regression (Elastic Net) | 153.6 | 233.2 | 0.986 | 7.07 |
+| PCA + Polynomial Regression | 156.0 | 239.1 | 0.985 | 7.16 |
 | AdaBoost.R2 | 212.9 | 294.6 | 0.978 | 10.93 |
 | Best baseline (hour × weekday mean) | 267.2 | 468.5 | 0.944 | 11.57 |
 

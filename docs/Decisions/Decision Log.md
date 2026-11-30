@@ -19,6 +19,6 @@ tags: [moc, decision]
 | [[ADR-012 Target Form]] | Target form is tuned; models may learn `traffic_volume − lag_1` and add `lag_1` back (−12% val MAE for the tree) | 🟡 Proposed | 2026-11-24 |
 | [[ADR-013 Random Forest]] | Change-form Random Forest (100 trees, depth 18, leaf 5, max_features 0.33). Test MAE 135.7 (−49.2% vs best baseline) | 🟡 Proposed | 2026-11-25 |
 | [[ADR-014 Boosting Benchmarks]] | AdaBoost.R2 and Gradient Boosting both select change on validation. Test MAE 212.85 and 152.77 veh/h. | 🟡 Proposed | 2026-11-26 |
-| [[ADR-016 Polynomial Elastic Net]] | Degree-1/2 Elastic Net selected on 2017 validation (no CV), test MAE 172.2 | 🟢 Accepted | 2026-11-30 |
+| [[ADR-016 Polynomial Elastic Net]] | Scaler → [PCA] → degree-3 polynomial → scaler → Elastic Net, tuned by 5-fold CV. Test MAE 153.6 (−42.5% vs best baseline); with PCA (99.9% variance, 32 comp.) 156.0 | 🟡 Proposed | 2026-11-29 |
 
 **Status key:** 🟡 Proposed (suggested, team to confirm) · ✅ Accepted · ❌ Superseded

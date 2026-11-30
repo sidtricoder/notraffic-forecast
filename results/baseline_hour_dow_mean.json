@@ -2,6 +2,7 @@
   "name": "baseline_hour_dow_mean",
   "family": "Baseline",
   "best_params": {},
+  "pca_components": null,
   "n_trials": 1,
   "val": {
     "MAE": 285.5139535018844,

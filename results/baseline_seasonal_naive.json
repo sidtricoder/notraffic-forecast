@@ -2,6 +2,7 @@
   "name": "baseline_seasonal_naive",
   "family": "Baseline",
   "best_params": {},
+  "pca_components": null,
   "n_trials": 1,
   "val": {
     "MAE": 302.42637644046096,
