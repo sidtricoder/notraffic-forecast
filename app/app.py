@@ -619,11 +619,6 @@ with tab_explain:
                 )
                 fig_imp.update_layout(height=460)
                 st.plotly_chart(fig_imp, width="stretch")
-                if linear is not None and "pca" in getattr(inner, "named_steps", {}):
-                    st.caption(
-                        "PCA pipeline: the regression is fitted on principal components; the "
-                        "weights shown are those components mapped back onto the original features."
-                    )
             else:
                 st.info("This estimator does not expose `feature_importances_`.")
 
@@ -664,6 +659,6 @@ with tab_explain:
                     st.caption(
                         f"Base `{base_val:.1f}` + contribution sum `{contribution_sum:+.1f}` = reconstructed level "
                         f"`{reconstructed:.1f}` veh/h; model prediction `{predicted_target:.1f}` veh/h."
-                        + (" Exact linear contributions relative to the training mean, including PCA back-transformation."
+                        + (" Exact linear contributions relative to the training mean."
                            if linear is not None else "")
                     )

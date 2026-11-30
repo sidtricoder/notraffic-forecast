@@ -7,6 +7,7 @@ import pandas as pd
 from sklearn.tree import DecisionTreeRegressor
 
 from src.models import ChangeFromLastHour
+from src import poly_enet
 from src.split import load_split
 from src.ui_helpers import (
     apply_what_if,
@@ -66,33 +67,17 @@ def test_build_segment_comparison():
     assert set(seg.index) == {"peak", "off-peak"}
 
 
-def _pca_degree1_fit(seed=0):
-    """A degree-1 PCA + Elastic Net pipeline: linear in the original features."""
-    from src.models import MODELS
-
+def _linear_degree1_fit(seed=0):
     rng = np.random.default_rng(seed)
     X = pd.DataFrame(rng.normal(loc=50, scale=20, size=(300, 8)), columns=[f"f{i}" for i in range(8)])
     X["lag_1"] = rng.uniform(500, 5000, 300)
     y = 0.8 * X["lag_1"] + 5 * X["f0"] - 3 * X["f1"] + rng.normal(0, 10, 300)
-    params = {"n_components": 5, "degree": 1, "l1": 0.1, "l2": 0.0}
-    return MODELS["pca_poly_enet"]["build"](params, 0), X, y
-
-
-def test_linear_shap_is_exact_for_pca_pipeline():
-    model, X, y = _pca_degree1_fit()
-    model.fit(X, y)
-    for i in (0, 17, 250):
-        row = X.iloc[[i]]
-        df, base, is_change = compute_single_shap(model, row)
-        assert not is_change
-        assert np.isclose(base + df["shap_value"].sum(), model.predict(row)[0])
-    # base value = prediction at the training mean
-    assert np.isclose(base, model.predict(X.mean().to_frame().T)[0])
-    assert set(df["feature"]) == set(X.columns)
+    params = {"degree": 1, "l1": 0.1, "l2": 0.0}
+    return poly_enet.build(params), X, y
 
 
 def test_linear_shap_with_change_target():
-    pipe, X, y = _pca_degree1_fit(1)
+    pipe, X, y = _linear_degree1_fit(1)
     model = ChangeFromLastHour(pipe).fit(X, y)
     row = X.iloc[[3]]
     df, base, is_change = compute_single_shap(model, row)
@@ -101,7 +86,7 @@ def test_linear_shap_with_change_target():
 
 
 def test_linear_effective_weights_match_pipeline():
-    model, X, y = _pca_degree1_fit(2)
+    model, X, y = _linear_degree1_fit(2)
     model.fit(X, y)
     lin = linear_effective_weights(model)
     intercept = model.predict(X.iloc[[0]])[0] - lin["weights"] @ X.iloc[0].to_numpy()

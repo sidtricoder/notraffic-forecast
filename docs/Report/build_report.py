@@ -30,9 +30,18 @@ OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs" / "Report" / "No
 
 # ---------------------------------------------------------------- fonts and styles
 FONTS = Path("C:/Windows/Fonts")
-for name, file in [("Arial", "arial.ttf"), ("Arial-Bold", "arialbd.ttf"), ("Arial-Italic", "ariali.ttf"),
-                   ("Arial-BoldItalic", "arialbi.ttf"), ("Consolas", "consola.ttf")]:
-    pdfmetrics.registerFont(TTFont(name, str(FONTS / file)))
+if FONTS.exists():
+    font_files = [("Arial", "arial.ttf"), ("Arial-Bold", "arialbd.ttf"), ("Arial-Italic", "ariali.ttf"),
+                  ("Arial-BoldItalic", "arialbi.ttf"), ("Consolas", "consola.ttf")]
+    for name, file in font_files:
+        pdfmetrics.registerFont(TTFont(name, str(FONTS / file)))
+else:
+    font_root = Path("/usr/share/fonts/truetype/dejavu")
+    for name, file in [("Arial", "DejaVuSans.ttf"), ("Arial-Bold", "DejaVuSans-Bold.ttf"),
+                       ("Arial-Italic", "DejaVuSans-Oblique.ttf"),
+                       ("Arial-BoldItalic", "DejaVuSans-BoldOblique.ttf"),
+                       ("Consolas", "DejaVuSansMono.ttf")]:
+        pdfmetrics.registerFont(TTFont(name, str(font_root / file)))
 pdfmetrics.registerFontFamily("Arial", normal="Arial", bold="Arial-Bold", italic="Arial-Italic", boldItalic="Arial-BoldItalic")
 
 NAVY = colors.HexColor("#1F3A5F")
@@ -112,7 +121,8 @@ def f1(x):
 REPORT_MODELS = {  # final_results.csv model -> label in the report
     "random_forest": "Random Forest", "xgboost": "XGBoost", "gradient_boosting": "Gradient Boosting",
     "decision_tree": "Decision Tree", "poly_enet": "Polynomial Regression",
-    "pca_poly_enet": "PCA (32 comp.) + Polynomial Regression", "adaboost": "AdaBoost.R2",
+    "pca_poly_enet": "PCA + Polynomial Regression",
+    "adaboost": "AdaBoost.R2",
     "baseline_hour_dow_mean": "Baseline – hour × weekday mean",
     "baseline_seasonal_naive": "Baseline – same hour last week", "baseline_persistence": "Baseline – last hour",
 }
@@ -131,7 +141,7 @@ def results_rows():
 
 
 seg = pd.read_csv(ASSETS / "analysis" / "error_analysis" / "segment_metrics.csv")
-SEG_MODELS = ["random_forest", "xgboost", "gradient_boosting", "decision_tree", "poly_enet"]
+SEG_MODELS = ["random_forest", "xgboost", "gradient_boosting", "decision_tree", "poly_enet", "pca_poly_enet"]
 
 
 def segment_rows():
@@ -142,7 +152,7 @@ def segment_rows():
     spec = [("Off-peak", "period", "off-peak", True), ("Peak (weekday 06–09, 15–18 h)", "period", "peak", True),
             ("Weekday", "day_type", "weekday", False), ("Weekend", "day_type", "weekend", False),
             ("Holiday", "day_type", "holiday", False), ("Previous-hour snow", "weather", "Snow", True)]
-    rows = [["Segment", "n", "Random Forest", "XGBoost", "Gradient Boosting", "Decision Tree", "Polynomial Regression",
+    rows = [["Segment", "n", "Random Forest", "XGBoost", "Gradient Boosting", "Decision Tree", "Polynomial Regression", "PCA + Polynomial",
              "Best baseline"]]
     for label, stype, segment, with_base in spec:
         vals = [mae(m, stype, segment) for m in SEG_MODELS]
@@ -184,12 +194,12 @@ story.append(table([
 ], [0.26, 0.14, 0.60]))
 story += [Spacer(1, 12 * mm), P(
     "<b>Summary.</b> We forecast the hourly traffic volume at one road sensor on westbound I-94 (Minnesota) one hour "
-    "ahead, using only information available at prediction time. Seven models were tuned (on the 2017 validation year, "
-    "or by 5-fold cross-validation on 2012–2016 for the polynomial models) and tested once on January–September 2018. "
+    "ahead, using only information available at prediction time. Seven models were tuned on the 2017 validation year "
+    "and tested once on January–September 2018. "
     "Random Forest is the most accurate (test MAE 135.7 vehicles/hour, 49% below the best baseline), followed closely by "
     "XGBoost (139.3). Every trained model beats the best baseline, and all except AdaBoost.R2 do so in all nine test "
-    "months. Polynomial Regression with an Elastic Net penalty matches the single Decision Tree (153.6 vs 153.1); "
-    "adding PCA in front of it makes it slightly worse (156.0). The three analyses show that the last hour's traffic and "
+    "months. Polynomial Regression with Elastic Net reaches test MAE 172.2; adding PCA gives 180.2. "
+    "The three analyses show that the last hour's traffic and "
     "the time of day drive the forecasts, weather adds almost nothing at this horizon, and the largest errors come from "
     "sudden drops in traffic, rush hours and snow."), PageBreak()]
 
@@ -250,7 +260,7 @@ story += [P("4. Preprocessing and feature engineering", h1), P("4.1 Cleaning (AD
 ], [0.18, 0.44, 0.38]), Spacer(1, 3 * mm), P(
     "<b>Target form.</b> Tree models can predict either the level or the change from the last hour (forecast = lag_1 + "
     "predicted change). This was treated as a hyperparameter (ADR-012). The change form won on validation for all five "
-    "tree-based models; the polynomial models predict the level directly.")]
+    "tree-based models; Both polynomial regressions predict the level directly.")]
 
 # 5-6
 story += [P("5. Leakage prevention", h1)] + bullets([
@@ -258,8 +268,7 @@ story += [P("5. Leakage prevention", h1)] + bullets([
     "becomes a missing value rather than a wrong neighbour. Rows with any missing feature are dropped, which removes "
     "every window that reaches into a long gap.",
     "<b>Previous-hour weather only (ADR-004).</b> The weather recorded for hour T is never an input.",
-    "<b>Scaling and PCA inside the pipeline.</b> They are fitted on each fit's training rows only, including inside "
-    "every cross-validation fold.",
+    "<b>Scaling inside the pipeline.</b> It is fitted on each fit's training rows only.",
     f"<b>Boundary guard.</b> No interpolated gap is allowed to cross a split boundary; {code('src/split.py')} asserts this.",
     f"<b>Tests.</b> {code('tests/test_features.py')} scrambles every value from hour T onward and checks that the "
     "features at T do not change.",
@@ -270,7 +279,7 @@ story += [P("5. Leakage prevention", h1)] + bullets([
 ])
 story += [P("6. Split design (ADR-003)", h1), table([
     ["Split", "Period (target hour)", "Rows", "Use"],
-    ["Train", "2012-10-09 → 2016-12-31", "25,417", "Fitting during tuning (and the cross-validation folds of the polynomial models)"],
+    ["Train", "2012-10-09 → 2016-12-31", "25,417", "Fitting during tuning"],
     ["Validation", "2017-01-01 → 2017-12-31", "8,591", "Hyperparameter and target-form selection only"],
     ["Test", "2018-01-01 → 2018-09-30", "6,503", "Scored once, after refitting on train + validation"],
 ], [0.14, 0.28, 0.12, 0.46]), Spacer(1, 3 * mm), P(
@@ -282,11 +291,9 @@ story += [P("6. Split design (ADR-003)", h1), table([
 story += [P("7. Models, configurations and tuning", h1), P(
     f"All models follow one protocol (ADR-010, {code('src/evaluate.py')}): tune on validation, choose the simplest "
     "configuration within 1% of the best validation MAE, refit on train + validation, and score the test year once. "
-    "MAE is the primary metric; RMSE, R² and MAPE (on hours with at least 100 vehicles) are secondary. The two "
-    "polynomial models differ only in how they are tuned: they are scored by 5-fold cross-validation on 2012–2016 "
-    "with contiguous, unshuffled folds (shuffled folds would leak, because one row's lag_1 is the previous row's "
-    "target), using the same 1% simplicity rule, where fewer polynomial terms and stronger penalties count as "
-    "simpler (ADR-016)."), table([
+    "MAE is the primary metric; RMSE, R² and MAPE (on hours with at least 100 vehicles) are secondary. "
+    "Both polynomial models are tuned on 2017 validation only, using degrees 1 and 2 and no cross-validation. "
+    "They follow the same 1% simplicity rule (ADR-016)."), table([
     ["Model", "Search", "Selected configuration"],
     ["Baselines", "—", "Last hour (lag_1); same hour last week (lag_168); hour × weekday mean of the fitting data"],
     ["Decision Tree", "176 fits: target form × depth (3 to unlimited) × min leaf (1–200)", "Change target, max_depth 14, min_samples_leaf 50 (452 leaves after refit)"],
@@ -294,21 +301,22 @@ story += [P("7. Models, configurations and tuning", h1), P(
     ["AdaBoost.R2", "8 configurations × 2 target forms", "Change target, 25 trees of depth 6, linear loss, learning rate 0.5"],
     ["Gradient Boosting", "8 configurations × 2 target forms", "Change target, 120 trees of depth 4, learning rate 0.1"],
     ["XGBoost", "12 configurations (depth × trees × target form)", "Change target, 250 trees of depth 6, histogram method, L2 = 1"],
-    ["Polynomial Regression", f"5-fold CV over degree {{1, 2, 3}} × {L1} (L1, 6 values, 100 → 0.3) × {L2} (L2, 4 values, 0 → 0.1): 72 settings",
-     f"Standardise → degree-3 polynomial (9,138 terms) → standardise → Elastic Net, {L1} = 1, {L2} = 0.001 (793 non-zero terms)"],
-    ["PCA + Polynomial Regression", "Same grid × PCA variance kept {80, 90, 95, 99, 99.9%}: 360 settings",
-     f"Standardise → PCA keeping 99.9% of variance (32 of 36 components) → degree 3 (6,544 terms) → standardise → Elastic Net, {L1} = 1, {L2} = 0.001 (1,517 non-zero terms)"],
+    ["Polynomial Regression", f"2017 validation search: degree {{1, 2}} × {L1} (6 values) × {L2} (4 values): 48 settings",
+     f"Standardise → degree-2 polynomial (702 terms) → standardise → Elastic Net, {L1} = 0.3, {L2} = 0.001"],
+    ["PCA + Polynomial Regression", f"2017 validation search: PCA 99.9% variance, degree {{1, 2}} × {L1} × {L2}: 48 settings",
+     f"Standardise → PCA (32 components) → degree-2 polynomial (560 terms) → standardise → Elastic Net, {L1} = 1.0, {L2} = 0.001"],
 ], [0.20, 0.36, 0.44]), Spacer(1, 3 * mm),
     figure(ASSETS / "models" / "decision_tree" / "depth_curve.png", 0.85,
            "Figure 3. Decision Tree validation MAE by depth: the minimum leaf size, not depth, is what controls overfitting."), P(
     "<b>Polynomial Regression.</b> A straight-line model cannot express interactions such as “rush hour only on "
-    "weekdays”. Polynomial features add every product of up to three inputs; with 9,138 terms the regression needs "
-    f"regularisation, so it is an Elastic Net with separate strengths for the lasso and ridge parts: "
-    f"{L1}·Σ|w| + ({L2}/2)·Σw². The inputs are standardised before the expansion, which keeps x, x² and x³ small and "
-    "less collinear, and the terms are standardised again after it, so the penalty treats every term alike. The L1 "
-    "part sets most coefficients to exactly zero."), P(
-    "<b>PCA</b> was applied only to the polynomial model, and the number of components is set by a variance threshold: "
-    "PCA keeps the fewest components whose share of the variance reaches it. Trees are scale-invariant and split on "
+    "weekdays”. Polynomial features add products of up to two inputs (702 terms from 36 inputs). The regression "
+    f"uses an Elastic Net with separate strengths for the lasso and ridge parts: {L1}·Σ|w| + ({L2}/2)·Σw². "
+    "Inputs and expanded terms are standardised so the penalty treats every term comparably. The L1 part sets "
+    "some coefficients to exactly zero."), P(
+    "<b>PCA + Polynomial Regression.</b> The second pipeline standardises the 36 original inputs, applies PCA "
+    "retaining 99.9% of training variance (32 components), expands those components to degree 1 or 2, standardises "
+    "the expanded terms, and fits Elastic Net. PCA and both scalers are fitted on the fitting partition only; "
+    "the selected model uses 560 degree-2 terms before coefficient sparsity."), P(
     "raw features such as hour and the lags; rotating the features would remove those clean splits.")]
 
 # 8
@@ -324,19 +332,16 @@ story += bullets([
     "<b>Boosting.</b> XGBoost (139.3) is clearly better than Gradient Boosting (152.8), which is statistically tied "
     "with the single Decision Tree (difference 0.4, interval [−2.7, 3.0]). AdaBoost.R2 (212.9) is the weakest model "
     "but still beats the baseline by 20%.",
-    "<b>Polynomial Regression matches the Decision Tree.</b> With degree-3 terms and an Elastic Net, the regression "
-    "reaches MAE 153.6, statistically tied with the Decision Tree (difference 0.4, interval [−3.4, 4.5]) and 42.5% "
-    "below the best baseline. The interaction terms do most of the work: in cross-validation the best degree-1 setting "
-    "scored 288, degree 2 scored 201 and degree 3 scored 199.",
+    "<b>Polynomial Regression remains competitive.</b> With degree-2 terms and an Elastic Net, it reaches test MAE 172.2, "
+    "35.5% below the best baseline. Its 2017 validation MAE is 186.6.",
+    "<b>PCA does not improve this regression.</b> The PCA variant reaches test MAE 180.2 (validation MAE 196.9), "
+    "worse than the non-PCA model by 8.0 vehicles/hour. It retains 32 of 36 components and uses 560 degree-2 terms. "
+    "Both models were selected from 48 settings using only 2017 validation data.",
     "<b>The gains are consistent.</b> All seven trained models have confidence intervals well above zero and beat the "
-    "baseline in every test month except AdaBoost.R2 (8 of 9). Validation-to-test rankings are unchanged.",
-    "<b>PCA does not help.</b> PCA + Polynomial Regression is 2.4 vehicles/hour worse than the same model without PCA "
-    "(paired interval [0.4, 4.8]). Keeping more variance was better at every degree, and the selected threshold "
-    "(99.9%) is the largest tested: variance is not the same as relevance to the target. PCA did make the "
-    "cross-validation scores more stable across folds (± 18 vs ± 36) and the final fit 3.7× faster.",
-    "<b>Cost.</b> Fit times range from 0.4 s (Decision Tree) to 89 s (Polynomial Regression, whose cross-validated "
-    "grid search took about 40 minutes more). XGBoost fits in 2.7 s and predicts the whole test year in 0.03 s, "
-    "against 1.8 s for Random Forest, whose saved model is about 38 MB.",
+    "baseline in every test month except AdaBoost.R2 (8 of 9).",
+    "<b>Cost.</b> The selected non-PCA Polynomial Regression refit takes about 2.4 s; the PCA variant takes about 1.1 s. "
+    "Each exhaustive 48-setting validation search uses degree 1 or 2 only. XGBoost fits in 2.7 s and predicts the whole test year in 0.03 s, against 1.8 s for "
+    "Random Forest, whose saved model is about 38 MB.",
 ])
 
 # 9
@@ -355,11 +360,11 @@ story += bullets([
     "Both models place the weekday peaks at the correct hours (07:00 and 16:00) but slightly under-predict their "
     "height: by 71 and 58 vehicles/hour in the morning and by 96 and 107 in the evening.",
     "Every model places both weekday peaks at the correct hours. AdaBoost under-predicts the evening peak by 448 "
-    "vehicles/hour and the two polynomial models by about 210–220, which matches their higher overall errors.",
+    "vehicles/hour and Polynomial Regression by about 210–220, which matches their higher overall errors.",
 ])
 story += [P("9.2 Analysis E — Error analysis", h2),
-          table(segment_rows(), [0.22, 0.07, 0.11, 0.10, 0.11, 0.10, 0.15, 0.14]),
-          P("Table: test MAE (vehicles/hour) by segment for the five strongest models.", caption),
+          table(segment_rows(), [0.17, 0.06, 0.10, 0.09, 0.10, 0.09, 0.12, 0.12, 0.15]),
+          P("Table: test MAE (vehicles/hour) by segment for the six regression/tree/boosting models shown.", caption),
           figure(ASSETS / "analysis" / "error_analysis" / "sudden_change_mae.png", 1.0,
                  "Figure 6. MAE when traffic changes sharply. A sudden change is an hour-to-hour change larger than "
                  "1,271 vehicles/hour, the 90th percentile in the training data.")]
@@ -371,11 +376,11 @@ story += bullets([
     "best on holidays (142.8), even though Random Forest is best overall.",
     "<b>Snow is the hardest weather category for every model</b> (Random Forest 187.4, Polynomial Regression 227.8), "
     "and all models over-predict on average during snow, which is consistent with the 12% drop found in the EDA.",
-    "<b>Sudden drops are the main failure.</b> All seven models have higher MAE during sudden decreases than in normal "
+    "<b>Sudden drops are the main failure.</b> All models have higher MAE during sudden decreases than in normal "
     "hours, and all over-predict them on average (Random Forest by +161 vehicles/hour). A next-hour model only sees a "
     "drop once it appears in lag_1. Sudden increases are handled better: Polynomial Regression's increase MAE (164.3) "
     "is second only to Random Forest's (158.2).",
-    "<b>Shared worst case.</b> 21 May 2018 at 13:00 is the largest error for all seven models: traffic fell from "
+    "<b>Shared worst case.</b> 21 May 2018 at 13:00 is the largest error among the previously benchmarked models: traffic fell from "
     "4,810 to 2,040 and recovered the next hour. The dataset has no incident labels, so the cause is unknown.",
 ])
 story += [KeepTogether([P("9.3 Analysis F — Interpretability and explainability", h2),
@@ -386,18 +391,15 @@ story += [KeepTogether([P("9.3 Analysis F — Interpretability and explainabilit
           P("Table: joint group permutation importance (increase in MAE, vehicles/hour) on a fixed sample of 600 test hours.", caption)]
 story += bullets([
     "<b>The last hour's traffic dominates every tree model</b> (lag_1 adds 1,680–1,950 vehicles/hour of error when "
-    "shuffled) and Polynomial Regression (1,180). For the change-form models it is both the anchor of the forecast and "
-    "an input. With PCA, the recent-traffic signal is spread across components, so roll_mean_6 (1,268) ranks above "
+    "shuffled) and Polynomial Regression (1,180). PCA + Polynomial Regression has its own permutation scores in the table. For the change-form models it is both the anchor of the forecast and "
     "lag_1 (749).",
     "<b>The clock is second</b> (calendar group 420–670 for the tree models, 645 for Polynomial Regression and 914 "
-    "with PCA): the polynomial interaction terms let the regression use the time of day as much as the trees do.",
     "<b>Weather barely matters</b> at a one-hour horizon (1–12 vehicles/hour), which agrees with the EDA.",
     "<b>Local SHAP explanations are plausible.</b> For a weekday at 07:00, the tree models attribute a large positive "
     "change to hour_sin (the morning ramp, up to +1,030 vehicles/hour for the Decision Tree), with last week's traffic "
     "adding more. At 02:00 the same feature pushes the forecast down. Tree SHAP is unavailable for AdaBoost in the "
-    "installed library, and the polynomial models have no exact per-feature decomposition (they are linear in "
-    "thousands of expanded terms, not in the 36 inputs; the Elastic Net keeps 793 of 9,138 terms, or 1,517 of 6,544 "
-    "with PCA), so these three are explained by permutation importance only.",
+    "installed library, and the polynomial models have no exact per-feature decomposition (it is linear in "
+    "702 expanded terms from 36 inputs; the Elastic Net keeps 383 of 702 terms "
     "The single tree's top split (hour_sin > 0.92, i.e. 05:00–07:00) predicts a weekday rise of about 1,700 "
     "vehicles/hour: the models have learned the daily cycle as expected changes from the last hour.",
 ])
@@ -415,7 +417,7 @@ story += bullets([
     "<b>Patterns and error analysis (B, E).</b> Weekly actual-vs-predicted overlays, hourly MAE for each model, and "
     "peak / off-peak and day-type comparisons.",
     "<b>Explainability (F).</b> Global feature importance for every model and a local SHAP breakdown for any selected "
-    "hour for the tree models; the polynomial models show global importance only.",
+    "hour for the tree models; the polynomial models show global permutation importance only.",
 ])
 story += [P("11. Limitations", h1)] + bullets([
     "<b>One sensor, one direction.</b> No spatial features, sensor holdout or cross-location comparison is possible.",
@@ -428,9 +430,7 @@ story += [P("11. Limitations", h1)] + bullets([
     "data; the dataset has no speed, occupancy or incident labels.",
     "<b>Limited tuning grids</b> for the boosting models (8–12 configurations each); a larger search might narrow the "
     "gap to Random Forest.",
-    "<b>Different tuning for the polynomial models.</b> They were selected by cross-validation on 2012–2016 rather than "
-    "on the 2017 validation year; the refit and the single test score follow the shared protocol. Some degree-3 "
-    "cross-validation fits stopped at the 5,000-pass cap slightly above the convergence tolerance; both final models converged.",
+    "Regression experiment retains its earlier cross-validation results and is a distinct experiment.",
     "<b>Single horizon.</b> Only the next hour is forecast; longer horizons would rely less on lag_1 and more on "
     "calendar and weather.",
     "<b>Associations, not causes.</b> The weather and segment results describe where errors occur; groups differ in "
@@ -442,13 +442,14 @@ story += [P("12. Conclusions", h1), P(
     "hour was the most effective modelling choice for every tree model. Random Forest is the most accurate model, with "
     "XGBoost a close second at a fraction of the prediction time and model size, which makes XGBoost the more "
     "practical choice for real-time use. Every trained model beats the strongest baseline consistently, month by "
-    "month. Polynomial terms with an Elastic Net make a regression as accurate as a single decision tree; PCA in front "
-    "of it did not help, because unsupervised dimensionality reduction discarded signal the model needed. The analyses "
+    "month. Polynomial terms with an Elastic Net make a regression competitive with a single decision tree. The analyses "
     "agree on what the models learned — recent traffic sets the level and the clock sets the expected change — and on "
     "where they fail: rush-hour ramps, holidays, snow and sudden drops that recent traffic cannot anticipate."), P(
     f"<b>Reproducibility.</b> Every number in this report comes from the repository: the steps are listed in "
     f"{code('README.md')}, the design decisions in {code('docs/Decisions')} (ADR-001 to ADR-016), the final table is "
-    f"rebuilt with {code('python -m src.results_table')}, and this report with {code('python docs/Report/build_report.py')}.")]
+    f"rebuilt with {code('python -m src.results_table')}, and this report with {code('python docs/Report/build_report.py')}. "
+    f"The complete project repository is available at "
+    f"<link href=\"https://github.com/sidtricoder/notraffic-forecast\" color=\"#1F5AA6\">github.com/sidtricoder/notraffic-forecast</link>.")]
 
 doc = SimpleDocTemplate(str(OUT), pagesize=A4, leftMargin=MARGIN, rightMargin=MARGIN, topMargin=18 * mm,
                         bottomMargin=20 * mm, title="NoTraffic — Next-Hour Traffic Forecasting on I-94",
