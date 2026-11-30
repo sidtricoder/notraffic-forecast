@@ -17,5 +17,7 @@ date: 2026-11-20
 
 Accepted by the team on 2026-11-22.
 
+**Update (2026-11-29):** the backup **C** was also completed, in `notebooks/10_model_efficiency.ipynb`, so the project covers four analyses: B, C, E and F.
+
 ## Related
 [[Decision Log]] · [[Brief & Marking Scheme]]

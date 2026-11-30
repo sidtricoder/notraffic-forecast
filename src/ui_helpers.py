@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -17,13 +18,28 @@ ROLL_WINDOWS = (3, 6, 24)  # must match src/features.py
 
 
 PREDICTIONS_DIR = RESULTS_DIR / "predictions"
+TRAINED_MODELS = ("decision_tree", "random_forest", "adaboost", "gradient_boosting", "xgboost", "poly_enet", "pca_poly_enet")
+BASELINE_MODELS = ("baseline_persistence", "baseline_seasonal_naive", "baseline_hour_dow_mean")
 
 
 def display_model_name(slug: str) -> str:
-    return slug.replace("_", " ").title()
+    return {
+        "decision_tree": "Decision Tree", "random_forest": "Random Forest", "adaboost": "AdaBoost",
+        "gradient_boosting": "Gradient Boosting", "xgboost": "XGBoost",
+        "poly_enet": "Polynomial Regression (Elastic Net)", "pca_poly_enet": "PCA + Polynomial Regression (Elastic Net)",
+        "baseline_persistence": "Baseline: Persistence", "baseline_seasonal_naive": "Baseline: Seasonal Naive",
+        "baseline_hour_dow_mean": "Baseline: Hour × Weekday Mean",
+    }.get(slug, slug.replace("_", " ").title())
 
 
-def discover_models(models_dir: Path = MODELS_DIR) -> dict[str, dict[str, Any]]:
+def _issue(message: str, issues: list[str] | None) -> None:
+    if issues is not None:
+        issues.append(message)
+    else:
+        warnings.warn(message, RuntimeWarning, stacklevel=2)
+
+
+def discover_models(models_dir: Path = MODELS_DIR, *, issues: list[str] | None = None) -> dict[str, dict[str, Any]]:
     """Load every saved ``*.joblib`` model and optional ``*.json`` metadata."""
     found: dict[str, dict[str, Any]] = {}
     if not models_dir.exists():
@@ -31,13 +47,31 @@ def discover_models(models_dir: Path = MODELS_DIR) -> dict[str, dict[str, Any]]:
     for path in sorted(models_dir.glob("*.joblib")):
         name = path.stem
         meta_path = path.with_suffix(".json")
-        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+        meta = {}
+        try:
+            if meta_path.exists():
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                if not isinstance(meta, dict):
+                    raise ValueError("metadata must be a JSON object")
+            elif name in TRAINED_MODELS:
+                _issue(f"{meta_path.name}: metadata unavailable; estimator remains usable.", issues)
+        except (OSError, ValueError) as exc:
+            meta = {}
+            _issue(f"{meta_path.name}: invalid metadata ({exc}); estimator remains usable.", issues)
+        try:
+            model = joblib.load(path)
+            if not callable(getattr(model, "predict", None)):
+                raise ValueError("artifact has no prediction method")
+        except Exception as exc:
+            _issue(f"{path.name}: model unavailable ({exc}).", issues)
+            continue
         found[name] = {
             "name": name,
             "display_name": display_model_name(name),
             "path": path,
-            "model": joblib.load(path),
+            "model": model,
             "meta": meta,
+            "is_baseline": name.startswith("baseline_"),
         }
     return found
 
@@ -48,16 +82,88 @@ def load_results_table(path: Path = RESULTS_CSV) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
-def load_test_predictions(pred_dir: Path = PREDICTIONS_DIR) -> dict[str, pd.DataFrame]:
+def align_test_predictions(frame: pd.DataFrame, actual: pd.Series) -> pd.DataFrame:
+    """Require exact observation coverage and align by timestamp, never by row position."""
+    if not {"actual", "pred"} <= set(frame.columns):
+        raise ValueError("prediction file requires actual and pred columns")
+    if not isinstance(frame.index, pd.DatetimeIndex) or frame.index.hasnans or not frame.index.is_unique:
+        raise ValueError("prediction timestamps must be valid and unique")
+    if not actual.index.is_unique or not actual.index.is_monotonic_increasing:
+        raise ValueError("reference timestamps must be unique and chronological")
+    if len(frame) != len(actual) or len(frame.index.difference(actual.index)) or len(actual.index.difference(frame.index)):
+        raise ValueError("prediction timestamps do not match the held-out observations")
+    aligned = frame.reindex(actual.index).copy()
+    if not np.isfinite(aligned[["actual", "pred"]].to_numpy(dtype=float)).all() or not np.isfinite(actual.to_numpy(dtype=float)).all():
+        raise ValueError("prediction or target values are not finite")
+    if not np.allclose(aligned["actual"], actual, rtol=0, atol=1e-8):
+        raise ValueError("saved actual values disagree with the held-out target")
+    return aligned
+
+
+def load_test_predictions(pred_dir: Path = PREDICTIONS_DIR, *, issues: list[str] | None = None) -> dict[str, pd.DataFrame]:
     """Load saved ``*_test.csv`` prediction files keyed by model name."""
     out: dict[str, pd.DataFrame] = {}
     if not pred_dir.exists():
         return out
+    _, actual, _ = load_split("test")
     for path in sorted(pred_dir.glob("*_test.csv")):
         name = path.stem.removesuffix("_test")
-        df = pd.read_csv(path, index_col=0, parse_dates=True)
-        out[name] = df
+        try:
+            df = pd.read_csv(path, index_col=0, parse_dates=True)
+            out[name] = align_test_predictions(df, actual)
+        except (OSError, ValueError, TypeError) as exc:
+            _issue(f"{path.name}: prediction comparison unavailable ({exc}).", issues)
     return out
+
+
+def load_saved_analysis(kind: str) -> pd.DataFrame:
+    """Read one of the four completed tables without recomputing experiments."""
+    specs = {
+        "efficiency": ("model_efficiency/efficiency_metrics.csv", ["model"],
+                       ["test_MAE", "controlled_fit_s", "single_row_median_ms", "batch_predict_s", "size_MiB"]),
+        "segments": ("error_analysis/segment_metrics.csv", ["model", "segment_type", "segment"], ["n", "MAE", "RMSE", "mean_error"]),
+        "features": ("model_explainability/permutation_importance.csv", ["model", "feature"],
+                     ["sample_n", "baseline_mae", "mae_increase_mean", "mae_increase_std"]),
+        "groups": ("model_explainability/group_importance.csv", ["model", "feature_group"],
+                   ["sample_n", "baseline_mae", "mae_increase_mean", "mae_increase_std"]),
+    }
+    relative, keys, numeric = specs[kind]
+    path = RESULTS_DIR.parent / "analysis" / relative
+    frame = pd.read_csv(path)
+    required = keys + numeric + (["feature_group"] if kind == "features" else [])
+    if not set(required) <= set(frame.columns) or frame.empty:
+        raise ValueError(f"{path.name}: missing required analysis columns or rows")
+    if frame[keys].isna().any().any() or frame.duplicated(keys).any():
+        raise ValueError(f"{path.name}: missing or duplicate segment identifiers")
+    allowed = TRAINED_MODELS + BASELINE_MODELS if kind == "segments" else TRAINED_MODELS
+    if not set(frame.model) <= set(allowed) or not set(TRAINED_MODELS) <= set(frame.model):
+        raise ValueError(f"{path.name}: model identifiers do not match the seven trained models")
+    for column in numeric:
+        frame[column] = pd.to_numeric(frame[column], errors="raise")
+        values = frame[column].dropna() if kind == "efficiency" else frame[column]
+        if (kind != "efficiency" and values.isna().any()) or not np.isfinite(values.to_numpy()).all():
+            raise ValueError(f"{path.name}: invalid numerical values in {column}")
+    if kind == "efficiency" and frame.test_MAE.isna().any():
+        raise ValueError(f"{path.name}: test MAE is required for every model")
+    return frame
+
+
+def preset_timestamp(X: pd.DataFrame, preset: str) -> pd.Timestamp | None:
+    """Choose an existing observation; rush presets require non-holiday weekdays."""
+    if X.empty:
+        return None
+    weekday = X["dow"].lt(5) & X["is_holiday"].eq(0)
+    if preset.startswith("Morning"):
+        candidates = X.index[weekday & X.hour.eq(7)]
+    elif preset.startswith("Evening"):
+        candidates = X.index[weekday & X.hour.eq(16)]
+    elif preset.startswith("Holiday"):
+        candidates = X.index[X.is_holiday.eq(1) & X.hour.between(8, 17)]
+    elif preset.startswith("Weekend"):
+        candidates = X.index[X.dow.ge(5) & X.hour.eq(14)]
+    else:
+        candidates = X.index[X.hour.eq(7)]
+    return candidates[len(candidates) // 2] if len(candidates) else X.index[len(X) // 2]
 
 
 def load_weather_categories() -> list[str]:
@@ -220,10 +326,10 @@ def _path_features(est: Any, X: pd.DataFrame, names: np.ndarray) -> set[str] | N
 def features_on_path(model_obj: Any, X_row: pd.DataFrame) -> set[str] | None:
     """Input features that decide this one forecast, or ``None`` if that can't be determined.
 
-    A tree's forecast is the value of the leaf the row falls into, so with the other inputs
-    held fixed, only features tested on the row's path through the tree can change it; any
-    other input can take any value without effect. For ensembles this is the union over all
-    trees. ``ChangeFromLastHour`` also always uses its anchor (``lag_1``). Linear models and
+    Reports the split features on the current paths, not a causal explanation or a
+    guarantee about simulator changes that also update derived features. For ensembles
+    this is the union over all trees. ``ChangeFromLastHour`` also uses its anchor
+    (``lag_1``). Linear models and
     XGBoost return ``None`` (use ``features_used`` instead).
     """
     inner, extra = model_obj, set()
@@ -311,6 +417,10 @@ def compute_single_shap(model_obj: Any, X_row: pd.DataFrame) -> tuple[pd.DataFra
         base = float(np.asarray(inner.predict(X_row), dtype=float)[0] - vals.sum())
         return _contribution_frame(X_row, vals), base, is_change
 
+    from sklearn.pipeline import Pipeline
+    if isinstance(inner, Pipeline):
+        raise RuntimeError("Local explanation is unavailable for this nonlinear pipeline; use saved global permutation importance.")
+
     try:
         import shap
 
@@ -331,9 +441,12 @@ def build_segment_comparison(
     by: str,
 ) -> pd.DataFrame:
     """Compute MAE per segment across all available saved test predictions."""
+    _, actual = load_split("test")[:2]
+    actual = actual.reindex(X_test.index)
     frames = []
     for name, df in preds.items():
-        seg = error_by_segment(X_test, df["actual"], df["pred"], by)[["MAE"]]
+        df = align_test_predictions(df, actual)
+        seg = error_by_segment(X_test, actual, df["pred"], by)[["MAE"]]
         seg = seg.rename(columns={"MAE": display_model_name(name)})
         frames.append(seg)
     if "lag_1" in X_test.columns and preds:
