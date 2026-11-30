@@ -45,7 +45,7 @@ LABELS = {
     "decision_tree": ("Decision Tree", "Tree"),
     "adaboost": ("AdaBoost.R2", "Boosting"),
     "poly_enet": ("Polynomial Regression (Elastic Net)", "Polynomial"),
-    "pca_poly_enet": ("PCA (32 comp.) + Polynomial Regression", "PCA"),
+    "pca_poly_enet": ("PCA + Polynomial Regression (Elastic Net)", "PCA + Polynomial"),
     "baseline_hour_dow_mean": ("Baseline: hour x weekday mean", "Baseline"),
     "baseline_seasonal_naive": ("Baseline: same hour last week", "Baseline"),
     "baseline_persistence": ("Baseline: last hour", "Baseline"),

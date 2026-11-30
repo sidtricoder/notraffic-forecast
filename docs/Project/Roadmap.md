@@ -39,7 +39,7 @@ tags: [project, roadmap]
 - [x] Random Forest → `notebooks/03_random_forest.ipynb` · [[ADR-013 Random Forest]]: change-form RF, test MAE 135.7 (best baseline 267.2)
 - [x] Compare level vs change for AdaBoost.R2 and Gradient Boosting (both selected change)
 - [x] Compare level vs change in the remaining boosting grids (XGBoost also selected change)
-- [x] PCA + regressor → `python -m src.train --models poly_enet pca_poly_enet` · [[ADR-016 Polynomial Elastic Net]]: degree-3 polynomial + Elastic Net, 5-fold CV; test MAE 153.6, and 156.0 with PCA (99.9% variance, 32 components); both beat the best baseline 267.2; exported to the dashboard
+- [x] Polynomial Regression + Elastic Net → `python -m src.train --models poly_enet` · [[ADR-016 Polynomial Elastic Net]]: degree-1/2 Elastic Net selected on 2017 validation (no CV), test MAE 172.2; exported to dashboard
 - [x] AdaBoost.R2 and Gradient Boosting → notebooks 04 and 05, [[ADR-014 Boosting Benchmarks]]
 - [x] XGBoost → `notebooks/06_xgboost.ipynb`: change-form, 250 trees, depth 6, test MAE 139.3 (second to Random Forest)
 - [x] Tune on validation only; one results table (MAE, RMSE, R², MAPE) on test → `docs/assets/models/final_results.md` (`python -m src.results_table`, built from the saved predictions, with bootstrap gain intervals)
@@ -57,3 +57,5 @@ tags: [project, roadmap]
 ## 8. Report
 - [x] Write the PDF report from vault notes → `docs/Report/NoTraffic_Report.pdf`
 - [x] README reproduce section
+
+- [x] PCA + Polynomial Regression + Elastic Net → `python -m src.train --models pca_poly_enet` · PCA retains 99.9% variance (32 components); degree 1–2 selected on 2017 validation without CV; test MAE 180.2

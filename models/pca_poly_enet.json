@@ -1,6 +1,6 @@
 {
   "model": "pca_poly_enet",
-  "family": "PCA",
+  "family": "PCA + Polynomial + Elastic Net",
   "target_form": "level",
   "target": "traffic_volume",
   "features": [
@@ -43,30 +43,40 @@
   ],
   "trained_on": "train+val",
   "params": {
-    "n_components": 0.999,
-    "degree": 3,
+    "degree": 2,
     "l1": 1.0,
     "l2": 0.001
   },
-  "pca_components": 32,
-  "sklearn_version": "1.9.0",
+  "pipeline": {
+    "steps": [
+      "scale_in",
+      "pca",
+      "poly",
+      "scale",
+      "model"
+    ],
+    "pca_variance_threshold": 0.999,
+    "pca_components_fitted": 32,
+    "polynomial_terms": 560
+  },
+  "sklearn_version": "1.8.0",
   "metrics": {
     "val": {
-      "MAE": 171.8543974278291,
-      "RMSE": 259.6626583628326,
-      "R2": 0.982842937539883,
-      "MAPE_%": 7.873095975008623
+      "MAE": 196.8775871723643,
+      "RMSE": 291.0093401664961,
+      "R2": 0.9784504705829646,
+      "MAPE_%": 9.319295182113098
     },
     "test": {
-      "MAE": 155.96897881683464,
-      "RMSE": 239.0802580316077,
-      "R2": 0.98532833086681,
-      "MAPE_%": 7.160192058995389
+      "MAE": 180.1736969352357,
+      "RMSE": 269.1983468509985,
+      "R2": 0.9813989752837137,
+      "MAPE_%": 8.443921935769948
     }
   },
   "efficiency": {
-    "fit_s": 24.15183380000235,
-    "predict_s": 0.36805879999883473,
-    "size_bytes": 179891
+    "fit_s": 1.1234694990000662,
+    "predict_s": 0.09261114400010229,
+    "size_bytes": 28320
   }
 }

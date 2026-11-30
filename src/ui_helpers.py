@@ -288,7 +288,7 @@ def features_used(model_obj: Any) -> set[str] | None:
 
     Trees and tree ensembles only react to features they split on; a what-if change to any
     other input cannot move their forecast. ``ChangeFromLastHour`` always uses its anchor
-    (``lag_1``) because the forecast is ``lag_1 + change``. Linear and PCA pipelines use every
+    (``lag_1``) because the forecast is ``lag_1 + change``. Linear pipelines use every
     input, so they return ``None``.
     """
     inner, extra = model_obj, set()
@@ -348,14 +348,13 @@ def features_on_path(model_obj: Any, X_row: pd.DataFrame) -> set[str] | None:
 
 
 def linear_effective_weights(model_obj: Any) -> dict[str, np.ndarray] | None:
-    """Collapse ``Pipeline([StandardScaler?, PCA?, <linear model>])`` into one linear map.
+    """Collapse ``Pipeline([StandardScaler?, <linear model>])`` into one linear map.
 
     The pipeline predicts ``f(x) = b + w · x`` on the original features, with
-    ``w = (PCA.components_.T @ coef) / scaler.scale_``. Returns ``weights`` (w, per original
+    ``w = coef / scaler.scale_``. Returns ``weights`` (w, per original
     feature), ``center`` (the training mean the scaler learnt) and ``scale`` (training std),
     or ``None`` if the model is not such a pipeline.
     """
-    from sklearn.decomposition import PCA
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import StandardScaler
 
@@ -368,9 +367,7 @@ def linear_effective_weights(model_obj: Any) -> dict[str, np.ndarray] | None:
     w = np.asarray(coef, dtype=float).reshape(-1)
     center = scale = None
     for _, step in reversed(pre):
-        if isinstance(step, PCA):
-            w = step.components_.T @ w
-        elif isinstance(step, StandardScaler):
+        if isinstance(step, StandardScaler):
             if step.scale_ is not None:
                 w = w / step.scale_
                 scale = np.asarray(step.scale_, dtype=float)
@@ -403,7 +400,7 @@ def compute_single_shap(model_obj: Any, X_row: pd.DataFrame) -> tuple[pd.DataFra
     Unwraps ``ChangeFromLastHour`` when present so SHAP explains the inner estimator's
     predicted change from ``lag_1`` (or traffic level if unwrapped).
 
-    - Linear pipelines (scaler / PCA / linear regression): exact linear SHAP. Each feature
+    - Linear pipelines (scaler / linear regression): exact linear SHAP. Each feature
       contributes ``w_j * (x_j - training mean_j)`` and the base value is the prediction at
       the training mean, so ``base + sum(contributions)`` equals the model's output.
     - Tree models: ``shap.TreeExplainer``.

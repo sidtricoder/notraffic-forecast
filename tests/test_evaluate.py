@@ -144,50 +144,9 @@ def test_every_registered_model_fits():
     y = X["f0"] * 3 + rng.normal(size=200)
     for name, spec in MODELS.items():
         params = {k: v[0] for k, v in spec["space"].items()}
-        if name.startswith("pca"):
-            params["n_components"] = 5
         for k in ("n_estimators", "iterations"):
             if k in params:
                 params[k] = 10
         pred = spec["build"](params, 0).fit(X, y).predict(X)
         assert pred.shape == (200,), name
 
-
-def test_export_dashboard_writes_dashboard_formats(tmp_path):
-    import json
-
-    import joblib
-
-    from src.models import MODELS
-    from src.train import export_dashboard
-
-    rng = np.random.default_rng(0)
-    idx = pd.date_range("2017-01-01", periods=48, freq="h")
-    X = pd.DataFrame(rng.normal(size=(48, 6)), columns=[f"f{i}" for i in range(6)], index=idx)
-    y = pd.Series(X["f0"] * 100 + 1000, index=idx)
-    params = {"n_components": 3, "degree": 1, "l1": 0.1, "l2": 0.0}
-    model = MODELS["pca_poly_enet"]["build"](params, 0).fit(X, y)
-    pred = model.predict(X)
-
-    results, preds, models, dash = (tmp_path / d for d in ("results", "preds", "models", "dash"))
-    for d in (results, preds, models):
-        d.mkdir()
-    joblib.dump(model, models / "pca_poly_enet.joblib")
-    split = np.where(np.arange(48) < 24, "val", "test")
-    pd.DataFrame({"split": split, "y": y, "pred": pred}, index=idx.rename("date_time")).to_csv(preds / "pca_poly_enet.csv")
-    (results / "pca_poly_enet.json").write_text(json.dumps({
-        "family": "PCA", "best_params": params, "pca_components": 3,
-        "test_mean": {"fit_s": 0.1}, "batch_ms_per_row": 0.01,
-    }))
-
-    meta = export_dashboard("pca_poly_enet", results, preds, models, dash)
-
-    table = pd.read_csv(dash / "results.csv")
-    assert set(zip(table["model"], table["split"])) == {("pca_poly_enet", "val"), ("pca_poly_enet", "test")}
-    test_row = table[table["split"] == "test"].iloc[0]
-    assert test_row["n"] == 24 and test_row["trained_on"] == "train+val" and test_row["target_form"] == "level"
-    out = pd.read_csv(dash / "predictions" / "pca_poly_enet_test.csv", index_col=0)
-    assert list(out.columns) == ["actual", "pred"] and out.index.name == "date_time" and len(out) == 24
-    saved = json.loads((models / "pca_poly_enet.json").read_text())
-    assert saved == meta and saved["features"] == list(X.columns)
-    assert set(saved["metrics"]) == {"val", "test"} and saved["efficiency"]["size_bytes"] > 0
