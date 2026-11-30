@@ -1,0 +1,41 @@
+{
+  "name": "poly_enet_holdout",
+  "label": "Polynomial Regression (Elastic Net), holdout-tuned",
+  "family": "Polynomial",
+  "tuning": "fitted on train (2012-16), scored on validation (2017); no cross-validation",
+  "selection": "ADR-010: within 1% of the best validation MAE, fewest polynomial terms, then strongest l1, then strongest l2",
+  "best_params": {
+    "degree": 3,
+    "l1": 1.0,
+    "l2": 0.0
+  },
+  "best_raw_val_params": {
+    "n_components": null,
+    "degree": 3.0,
+    "l1": 0.3,
+    "l2": 0.0
+  },
+  "best_raw_val_MAE": 166.91948531939116,
+  "pca_components": null,
+  "n_trials": 72,
+  "n_trials_not_converged": 4,
+  "trained_on": "train+val",
+  "val": {
+    "MAE": 168.19274260109793,
+    "RMSE": 254.37028712996894,
+    "R2": 0.9835351910861885,
+    "MAPE_%": 7.502235898463335,
+    "WAPE": 4.9811398845166
+  },
+  "test": {
+    "MAE": 153.31920624136936,
+    "RMSE": 232.7003316137719,
+    "R2": 0.9861009186410975,
+    "MAPE_%": 7.023060768638764,
+    "WAPE": 4.6085000802767375
+  },
+  "fit_s": 96.4412183999957,
+  "predict_s": 0.7152490000007674,
+  "final_n_iter": 7435,
+  "size_mb": 0.223692
+}
