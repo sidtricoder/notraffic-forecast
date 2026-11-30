@@ -58,6 +58,13 @@ subtitle = ParagraphStyle("subtitle", fontName="Arial", fontSize=13, leading=18,
 team = ParagraphStyle("team", fontName="Arial", fontSize=10.5, leading=15, alignment=TA_CENTER)
 
 
+REPO_URL = "https://github.com/sidtricoder/notraffic-forecast"
+
+
+def link(url: str, text: str | None = None) -> str:
+    return f'<link href="{url}" color="#1F5FA8"><u>{text or url}</u></link>'
+
+
 def code(text: str) -> str:
     return f'<font name="Consolas" size="9">{text}</font>'
 
@@ -173,7 +180,8 @@ L1, L2 = "λ<sub>1</sub>", "λ<sub>2</sub>"
 # Title page
 story += [Spacer(1, 45 * mm), P("Next-Hour Traffic Volume Forecasting on I-94", title), Spacer(1, 4 * mm),
           P("Machine Learning Project Report — Topic 4: Traffic Prediction", subtitle), Spacer(1, 8 * mm),
-          P("Team <b>NoTraffic</b> · IIIT-Bangalore · Semester 5 · November 2026", team), Spacer(1, 5 * mm)]
+          P("Team <b>NoTraffic</b> · IIIT-Bangalore · Semester 5 · November 2026", team), Spacer(1, 2 * mm),
+          P(f"Code repository: {link(REPO_URL)}", team), Spacer(1, 5 * mm)]
 story.append(table([
     ["Member", "Roll No.", "Main area"],
     ["Siddharth Brijesh Tripathi", "IMT2024011", "Setup, EDA and cleaning, evaluation protocol, Decision Tree"],
@@ -189,9 +197,10 @@ story += [Spacer(1, 12 * mm), P(
     "Random Forest is the most accurate (test MAE 135.7 vehicles/hour, 49% below the best baseline), followed closely by "
     "XGBoost (139.3). Every trained model beats the best baseline, and all except AdaBoost.R2 do so in all nine test "
     "months. Polynomial Regression with an Elastic Net penalty matches the single Decision Tree (153.6 vs 153.1); "
-    "adding PCA in front of it makes it slightly worse (156.0). The three analyses show that the last hour's traffic and "
+    "adding PCA in front of it makes it slightly worse (156.0). The analyses show that the last hour's traffic and "
     "the time of day drive the forecasts, weather adds almost nothing at this horizon, and the largest errors come from "
-    "sudden drops in traffic, rush hours and snow."), PageBreak()]
+    "sudden drops in traffic, rush hours and snow. XGBoost gives almost the same accuracy as Random Forest from a model "
+    "36 times smaller that answers a single request 5.5 times faster."), PageBreak()]
 
 # 1-3
 story += [P("1. Overview and task definition", h1), P(
@@ -201,7 +210,9 @@ story += [P("1. Overview and task definition", h1), P(
     "would realistically be available at prediction time, with fair benchmarking, baselines and analysis of errors."), P(
     f"<b>Task.</b> Predict {code('traffic_volume')} (vehicles per hour) at the next hour T, using information available "
     "at the end of hour T−1 (ADR-002). One horizon keeps all models comparable on the same target and rows, and it "
-    "matches real-time use. Every model is scored on exactly the same 6,503 test hours.")]
+    "matches real-time use. Every model is scored on exactly the same 6,503 test hours."), P(
+    f"<b>Code.</b> All code, notebooks, results, saved models and design decisions are in the project repository, "
+    f"{link(REPO_URL)}. Its {code('README.md')} lists the setup and the steps to reproduce every result.")]
 story += [P("2. Dataset and source", h1), P(
     "We use the Metro Interstate Traffic Volume dataset from the UCI Machine Learning Repository (id 492, CC BY 4.0, "
     "donated by John Hogue). The original source is the Minnesota Department of Transportation (MnDOT), Automatic "
@@ -334,15 +345,16 @@ story += bullets([
     "(paired interval [0.4, 4.8]). Keeping more variance was better at every degree, and the selected threshold "
     "(99.9%) is the largest tested: variance is not the same as relevance to the target. PCA did make the "
     "cross-validation scores more stable across folds (± 18 vs ± 36) and the final fit 3.7× faster.",
-    "<b>Cost.</b> Fit times range from 0.4 s (Decision Tree) to 89 s (Polynomial Regression, whose cross-validated "
-    "grid search took about 40 minutes more). XGBoost fits in 2.7 s and predicts the whole test year in 0.03 s, "
-    "against 1.8 s for Random Forest, whose saved model is about 38 MB.",
+    "<b>Cost.</b> Final fits range from 0.4 s (Decision Tree) to about 86 s (Polynomial Regression, whose "
+    "cross-validated grid search took about 40 minutes more). Section 9.4 compares training time, prediction latency "
+    "and model size for all seven models on one machine.",
 ])
 
 # 9
 story += [P("9. Additional analyses", h1), P(
-    "We selected analyses B, E and F (ADR-005). All three use the saved test predictions of every model on the same "
-    "6,503 hours, so they compare models directly."),
+    "We selected analyses B, E and F (ADR-005) and also completed the backup analysis C (model efficiency). B, E and F "
+    "use the saved test predictions of every model on the same 6,503 hours, so they compare models directly; C times "
+    "the same seven saved models on one machine."),
     KeepTogether([P("9.1 Analysis B — Traffic patterns and prediction visualization", h2),
                   figure(ASSETS / "analysis" / "traffic_visualization" / "actual_vs_predicted_week.png", 1.0,
                          "Figure 4. Actual vs predicted traffic in a representative test week (4–10 June 2018, chosen "
@@ -402,6 +414,49 @@ story += bullets([
     "vehicles/hour: the models have learned the daily cycle as expected changes from the last hour.",
 ])
 
+
+# 9.4 Analysis C
+eff = pd.read_csv(ASSETS / "analysis" / "model_efficiency" / "efficiency_metrics.csv").set_index("model")
+EFF_LABELS = {"random_forest": "Random Forest", "xgboost": "XGBoost", "gradient_boosting": "Gradient Boosting",
+              "decision_tree": "Decision Tree", "poly_enet": "Polynomial Regression",
+              "pca_poly_enet": "PCA + Polynomial Regression", "adaboost": "AdaBoost.R2"}
+
+
+def efficiency_rows():
+    rows = [["Model", "Test MAE", "Final fit (s)", "One request, median (ms)", "Whole test year (s)", "Saved size (MiB)"]]
+    for m in eff.sort_values("test_MAE").index:
+        r = eff.loc[m]
+        fit = f"{r.controlled_fit_s:.1f}" + (" *" if "1.8.0" in str(r.fit_timing_source) else "")
+        rows.append([EFF_LABELS[m], f1(r.test_MAE), fit, f"{r.single_row_median_ms:.1f}", f"{r.batch_predict_s:.3f}",
+                     f"{r.size_MiB:.2f}"])
+    return rows
+
+
+story += [KeepTogether([P("9.4 Analysis C — Model efficiency", h2), P(
+    "Notebook 10 re-fits each selected model once on the same train + validation rows (34,008 hours), with at most "
+    "four CPU threads, and checks that every re-fit reproduces the saved test predictions. It then times 150 "
+    "single-row prediction calls per model, predicts the whole test year three times, and measures the saved model "
+    "file."), table(efficiency_rows(), [0.27, 0.10, 0.12, 0.18, 0.16, 0.17]), P(
+    "Table: efficiency on one machine (8 logical CPUs, 4-thread budget). * Gradient Boosting was re-fitted under "
+    "scikit-learn 1.8.0 to reproduce its saved predictions exactly. The polynomial model files are zlib-compressed.",
+    caption)]),
+    figure(ASSETS / "analysis" / "model_efficiency" / "efficiency_comparison.png", 1.0,
+           "Figure 8. Training time, single-request latency, saved size, and accuracy against request cost (log scales).")]
+story += bullets([
+    "<b>Random Forest is the most accurate but the most expensive to run.</b> Its saved model is 36.9 MiB and one "
+    "request takes a median 40 ms, the slowest of all seven.",
+    "<b>XGBoost is the practical choice for real-time use.</b> Its MAE is only 2.7% higher than Random Forest's, but "
+    "its model is 36 times smaller (1.0 MiB) and a single request is 5.5 times faster (7.3 ms).",
+    "<b>The Decision Tree is the lightest model</b>: 0.06 MiB, 1.3 ms per request and a 0.4 s fit, for 12.9% more "
+    "error than Random Forest. Gradient Boosting matches its accuracy with a similar request time.",
+    "<b>The polynomial models are the slowest to train</b> (86 s, and 45 s with PCA), because every row is expanded "
+    "into thousands of terms; for the same reason a request costs about 3 times as long as the Decision Tree's for "
+    "the same accuracy. PCA makes the expansion smaller, but does not improve accuracy.",
+    "<b>Limits.</b> These are single runs on one laptop; timings vary with CPU load and library versions, and file "
+    "size is not memory use. All seven models answer a request in well under a second, so any of them is fast enough "
+    "for an hourly forecast.",
+])
+
 # 10-12
 story += [P("10. User interface", h1), P(
     f"The Streamlit app ({code('streamlit run app/app.py')}, ADR-006) loads every saved model from {code('models/')} "
@@ -409,7 +464,9 @@ story += [P("10. User interface", h1), P(
 story += bullets([
     "<b>Live forecast and what-if simulator.</b> Pick a date and hour in 2017–2018 (or a preset such as a rush hour, "
     "holiday or weekend) to see every model's next-hour forecast against the actual value, with the previous 48 hours "
-    "for context. Changing the previous-hour weather, the holiday flag or the last hour's traffic updates the forecasts live.",
+    "for context. Changing the previous-hour weather, the holiday flag or the last hour's traffic updates the forecasts "
+    "live. A sensitivity chart shows how the forecast responds as one input moves across its whole range, and a note "
+    "explains when a tree model ignores a changed input for the selected hour.",
     "<b>Benchmarking.</b> The consolidated results table, a comparison chart against the three baselines, and fit "
     "time, latency and model size.",
     "<b>Patterns and error analysis (B, E).</b> Weekly actual-vs-predicted overlays, hourly MAE for each model, and "
@@ -446,7 +503,7 @@ story += [P("12. Conclusions", h1), P(
     "of it did not help, because unsupervised dimensionality reduction discarded signal the model needed. The analyses "
     "agree on what the models learned — recent traffic sets the level and the clock sets the expected change — and on "
     "where they fail: rush-hour ramps, holidays, snow and sudden drops that recent traffic cannot anticipate."), P(
-    f"<b>Reproducibility.</b> Every number in this report comes from the repository: the steps are listed in "
+    f"<b>Reproducibility.</b> Every number in this report comes from the repository ({link(REPO_URL)}): the steps are listed in "
     f"{code('README.md')}, the design decisions in {code('docs/Decisions')} (ADR-001 to ADR-016), the final table is "
     f"rebuilt with {code('python -m src.results_table')}, and this report with {code('python docs/Report/build_report.py')}.")]
 

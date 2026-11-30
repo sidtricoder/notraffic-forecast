@@ -33,6 +33,8 @@ docs/             Obsidian vault: decisions, dataset notes, roadmap, viva prep
 
 ## Setup
 ```bash
+git clone https://github.com/sidtricoder/notraffic-forecast.git
+cd notraffic-forecast
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/Mac: source .venv/bin/activate
 pip install -r requirements.txt
@@ -63,23 +65,24 @@ Each model is tuned on validation (2017) only (the two polynomial models by 5-fo
 
 Run the notebooks one at a time. `python -m src.train --report` rebuilds `results/benchmark.md` and the dashboard export without refitting.
 
-`models/` is git-ignored. A fresh clone has no fitted models until you run steps 6–11 (or open notebook 09, which rebuilds any missing model from its selected configuration and checks it against the saved predictions).
+The fitted models are committed in `models/`, so the app and the analysis notebooks work straight after cloning. Steps 6–11 refit and overwrite them.
 
 ### 3. Final results table
 12. `python -m src.results_table` builds the consolidated test table `docs/assets/models/final_results.{md,csv}` from the saved prediction files. It needs only pandas and numpy and does not fit any model. It reports MAE, RMSE, R², MAPE, WAPE, the gain over the best baseline with a 95% day-block bootstrap interval, and the number of test months each model wins.
 
-### 4. Analyses (B, E, F, per ADR-005)
+### 4. Analyses (B, E, F per ADR-005, plus the backup C)
 These notebooks read the saved predictions and do not change any benchmark result.
 
 13. `notebooks/07_traffic_visualization.ipynb` (B): traffic patterns and actual vs predicted traffic, saved to `docs/assets/analysis/traffic_visualization/`.
 14. `notebooks/08_error_analysis.ipynb` (E): errors by peak/off-peak, day type, hour, previous-hour weather and sudden changes, saved to `docs/assets/analysis/error_analysis/`.
 15. `notebooks/09_model_explainability.ipynb` (F): permutation importance for every model, joint feature-group permutation and local SHAP, saved to `docs/assets/analysis/model_explainability/`. Needs the fitted models (see the note above).
+16. `notebooks/10_model_efficiency.ipynb` (C): re-fits each model once on one machine and measures training time, single-request latency, whole-test prediction time and saved model size, saved to `docs/assets/analysis/model_efficiency/`.
 
 ### 5. UI
-16. `streamlit run app/app.py` launches the live forecast and what-if simulator, the benchmark tables, the error analysis and the explainability tabs. It loads every model found in `models/`.
+17. `streamlit run app/app.py` launches the live forecast and what-if simulator, the benchmark tables, the error analysis and the explainability tabs. It loads every model found in `models/`.
 
 ### Report
-The project report is `docs/Report/NoTraffic_Report.pdf`.
+The project report is `docs/Report/NoTraffic_Report.pdf`. Rebuild it with `python docs/Report/build_report.py` (needs `pip install reportlab`; uses the Windows Arial and Consolas fonts).
 
 Loading a split in a notebook:
 ```python

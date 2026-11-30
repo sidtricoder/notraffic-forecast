@@ -43,13 +43,13 @@ tags: [project, roadmap]
 - [x] AdaBoost.R2 and Gradient Boosting → notebooks 04 and 05, [[ADR-014 Boosting Benchmarks]]
 - [x] XGBoost → `notebooks/06_xgboost.ipynb`: change-form, 250 trees, depth 6, test MAE 139.3 (second to Random Forest)
 - [x] Tune on validation only; one results table (MAE, RMSE, R², MAPE) on test → `docs/assets/models/final_results.md` (`python -m src.results_table`, built from the saved predictions, with bootstrap gain intervals)
-- [x] Save models to `models/`: every notebook and `src.train` writes `models/<name>.joblib` + `.json` when run. `models/` is git-ignored, so each machine holds only the models it has run
+- [x] Save models to `models/`: every notebook and `src.train` writes `models/<name>.joblib` + `.json` when run. The fitted models are committed, so a fresh clone can run the app directly
 
 ## 6. Analyses → per [[ADR-005 Analyses Selected]]
 - [x] B · Traffic pattern & prediction visualization → `notebooks/07_traffic_visualization.ipynb`
 - [x] E · Error analysis → `notebooks/08_error_analysis.ipynb`
 - [x] F · Interpretability & explainability → `notebooks/09_model_explainability.ipynb`
-- C (backup) not needed: fit and prediction times are still reported in the final results table
+- [x] C (backup) · Model efficiency → `notebooks/10_model_efficiency.ipynb`: training time, request latency, batch time and model size for all seven models
 
 ## 7. UI → per [[ADR-006 UI with Streamlit]]
 - [x] Interactive Streamlit app in `app/app.py` + `src/ui_helpers.py` (live forecast, what-if simulator, benchmarking, error analysis, local SHAP)
