@@ -210,7 +210,7 @@ story += [Spacer(1, 12 * mm), P(
     "The analyses show that the last hour's traffic and "
     "the time of day drive the forecasts, weather adds almost nothing at this horizon, and the largest errors come from "
     "sudden drops in traffic, rush hours and snow. XGBoost gives almost the same accuracy as Random Forest from a model "
-    "36 times smaller that answers a single request 5.5 times faster."), PageBreak()]
+    "36 times smaller that answers a single request 5 times faster."), PageBreak()]
 
 # 1-3
 story += [P("1. Overview and task definition", h1), P(
@@ -447,14 +447,16 @@ story += [KeepTogether([P("9.4 Analysis C — Model efficiency", h2), P(
            "Figure 8. Training time, single-request latency, saved size, and accuracy against request cost (log scales).")]
 story += bullets([
     "<b>Random Forest is the most accurate but the most expensive to run.</b> Its saved model is 36.9 MiB and one "
-    "request takes a median 40 ms, the slowest of all seven.",
+    "request takes a median 25 ms, the slowest of all seven.",
     "<b>XGBoost is the practical choice for real-time use.</b> Its MAE is only 2.7% higher than Random Forest's, but "
-    "its model is 36 times smaller (1.0 MiB) and a single request is 5.5 times faster (7.3 ms).",
-    "<b>The Decision Tree is the lightest model</b>: 0.06 MiB, 1.3 ms per request and a 0.4 s fit, for 12.9% more "
-    "error than Random Forest. Gradient Boosting matches its accuracy with a similar request time.",
-    "<b>The polynomial models are the slowest to train</b> (86 s, and 45 s with PCA), because every row is expanded "
-    "into thousands of terms; for the same reason a request costs about 3 times as long as the Decision Tree's for "
-    "the same accuracy. PCA makes the expansion smaller, but does not improve accuracy.",
+    "its model is 36 times smaller (1.0 MiB) and a single request is 5 times faster (4.9 ms).",
+    "<b>The Decision Tree is the fastest model</b>: 0.8 ms per request and a 0.4 s fit, with a 0.06 MiB file, for "
+    "12.9% more error than Random Forest. Gradient Boosting matches its accuracy with a similar request time (1.1 ms), "
+    "but has the slowest fit (22 s).",
+    "<b>The polynomial models are cheap but less accurate.</b> Their degree-2 expansions (702 terms, or 560 with PCA) "
+    "fit in about 1.5 s and 1.0 s, a request takes about 1.7 ms and 1.5 ms, and their compressed files (0.02–0.03 MiB) "
+    "are the smallest of all seven. Their MAE is 19–27 vehicles/hour above the Decision Tree's. PCA makes the "
+    "expansion smaller and slightly cheaper, but does not improve accuracy.",
     "<b>Limits.</b> These are single runs on one laptop; timings vary with CPU load and library versions, and file "
     "size is not memory use. All seven models answer a request in well under a second, so any of them is fast enough "
     "for an hourly forecast.",
