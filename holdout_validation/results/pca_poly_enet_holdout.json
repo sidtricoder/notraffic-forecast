@@ -1,0 +1,42 @@
+{
+  "name": "pca_poly_enet_holdout",
+  "label": "PCA + Polynomial Regression (Elastic Net), holdout-tuned",
+  "family": "PCA",
+  "tuning": "fitted on train (2012-16), scored on validation (2017); no cross-validation",
+  "selection": "ADR-010: within 1% of the best validation MAE, fewest polynomial terms, then strongest l1, then strongest l2",
+  "best_params": {
+    "n_components": 0.999,
+    "degree": 3,
+    "l1": 1.0,
+    "l2": 0.01
+  },
+  "best_raw_val_params": {
+    "n_components": 0.999,
+    "degree": 3.0,
+    "l1": 0.3,
+    "l2": 0.0
+  },
+  "best_raw_val_MAE": 171.79465571518037,
+  "pca_components": 32,
+  "n_trials": 360,
+  "n_trials_not_converged": 7,
+  "trained_on": "train+val",
+  "val": {
+    "MAE": 173.47422817346413,
+    "RMSE": 260.4751274727877,
+    "R2": 0.9827354026989437,
+    "MAPE_%": 8.25228857282245,
+    "WAPE": 5.137554590806314
+  },
+  "test": {
+    "MAE": 158.11411700955927,
+    "RMSE": 241.27403416731144,
+    "R2": 0.9850578440666553,
+    "MAPE_%": 7.603892357111924,
+    "WAPE": 4.75262648949735
+  },
+  "fit_s": 30.159597899997607,
+  "predict_s": 0.4949516000051517,
+  "final_n_iter": 752,
+  "size_mb": 0.180742
+}
