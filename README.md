@@ -26,7 +26,7 @@ data/raw/         original downloaded data (not committed)
 data/processed/   cleaned + feature datasets
 notebooks/        EDA, modelling and analysis notebooks
 src/              reusable code (config, data loading, features, models)
-models/           saved trained models (git-ignored)
+models/           saved trained model artifacts (committed to the repository)
 app/              Streamlit UI
 docs/             Obsidian vault: decisions, dataset notes, roadmap, viva prep
 ```
