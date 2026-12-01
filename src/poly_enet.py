@@ -1,4 +1,4 @@
-"""Polynomial features + Elastic Net, optionally after PCA, tuned by 5-fold cross-validation (ADR-016).
+"""Polynomial features + Elastic Net, optionally after PCA, tuned on the 2017 validation year (ADR-016).
 
 Model (``poly_enet``, degree 2 or 3):
     StandardScaler -> PolynomialFeatures(degree) -> StandardScaler -> ElasticNet
@@ -12,19 +12,21 @@ scikit-learn's ElasticNet writes the same penalty as
     alpha * l1_ratio * ||w||_1  +  alpha * (1 - l1_ratio) / 2 * ||w||_2^2
 so alpha = l1 + l2 and l1_ratio = l1 / (l1 + l2). l2 = 0 is the lasso.
 
-Tuning: every (n_components, degree, l1, l2) in the grid is scored by mean MAE over
-5-fold cross-validation on train (2012-16). The folds are contiguous blocks of time
-(KFold without shuffling). Shuffled folds would leak: row T's ``lag_1`` is row T-1's
-target, so every held-out hour would have near copies in the fitting folds. Scalers and
-PCA are refitted inside each fold.
-Selection follows ADR-010: among settings within 1% of the best CV MAE, take the
+Tuning (``val_tune``, used by ``src/train.py``): every (n_components, degree, l1, l2) in the
+grid is fitted on train (2012-16) and scored once on validation (2017), the same protocol
+as every other model (ADR-010). Scalers and PCA are fitted on train only.
+Selection follows ADR-010: among settings within 1% of the best validation MAE, take the
 simplest: fewest polynomial terms (PCA components and degree together), then the
 strongest penalties.
 
-Speed: degree 3 expands 36 features into 9,138 columns. For each (n_components, degree,
-fold) the Gram matrix X^T X is computed once and shared by every (l1, l2) fit, and the
-fits are warm-started from the strongest to the weakest L1 penalty. Results are cached
-per (n_components, degree, fold) so an interrupted run resumes.
+``cv_tune`` (5-fold cross-validation on train with contiguous, unshuffled folds) was the
+earlier tuning method. It is kept for reference and for the comparison in
+``holdout_validation/``; the pipeline no longer uses it.
+
+Speed: degree 3 expands 36 features into 9,138 columns. For each (n_components, degree)
+the Gram matrix X^T X is computed once and shared by every (l1, l2) fit, and the fits are
+warm-started from the strongest to the weakest L1 penalty. Results are cached per
+(n_components, degree) so an interrupted run resumes.
 """
 from __future__ import annotations
 
@@ -48,7 +50,7 @@ DEGREES = [1, 2, 3]
 L1_GRID = [100.0, 30.0, 10.0, 3.0, 1.0, 0.3]  # strongest first (warm-start order)
 L2_GRID = [0.0, 0.001, 0.01, 0.1]
 N_FOLDS = 5
-MAX_ITER = 5000  # CV cap: keeps the grid search bounded (slow fits are the weak-penalty losers)
+MAX_ITER = 5000  # tuning cap: keeps the grid search bounded (slow fits are the weak-penalty losers)
 FINAL_MAX_ITER = 100_000  # final refits (build): in practice run until the tolerance is met
 TOL = 1e-4
 TOLERANCE = 0.01  # ADR-010 selection rule
@@ -70,7 +72,7 @@ def n_terms(n_inputs: int, degree: int) -> int:
 
 def build(params: dict, seed: int | None = None) -> Pipeline:
     """Unfitted pipeline for ``{"degree", "l1", "l2"}`` plus optional ``"n_components"`` (PCA).
-    Used for the final refits, so it allows ``FINAL_MAX_ITER`` passes (CV uses ``MAX_ITER``).
+    Used for the final refits, so it allows ``FINAL_MAX_ITER`` passes (tuning uses ``MAX_ITER``).
     ``seed`` is unused: the fit is deterministic."""
     degree, l1, l2 = int(params["degree"]), float(params["l1"]), float(params["l2"])
     k = params.get("n_components")
@@ -196,4 +198,52 @@ def cv_tune(X: pd.DataFrame, y: pd.Series, cache_path, degrees=None, l1_grid=Non
     grid = pd.DataFrame([{"i": i, "n_terms": t["n_terms"], "l1": t["params"]["l1"], "l2": t["params"]["l2"],
                           "cv_MAE": t["cv_MAE"]} for i, t in enumerate(trials)])
     best = select_config(grid, score="cv_MAE", tolerance=TOLERANCE, simplicity=SIMPLICITY)
+    return trials, dict(trials[int(best["i"])]["params"])
+
+
+def val_tune(X_train: pd.DataFrame, y_train: pd.Series, X_val: pd.DataFrame, y_val: pd.Series, cache_path,
+             degrees=None, l1_grid=None, l2_grid=None, components=None) -> tuple[list[dict], dict]:
+    """Fit every (n_components, degree, l1, l2) on train, score it on validation, pick one by ADR-010.
+
+    Returns ``(trials, chosen params)``. ``components`` lists PCA settings (float = share of
+    the variance kept); ``None`` means no PCA. Each trial has the validation metrics, the
+    number of polynomial terms, the number of PCA components kept, the fit time and whether
+    the fit converged within ``MAX_ITER``. Cached per trial in ``cache_path`` (JSON lines).
+    """
+    degrees = degrees or DEGREES
+    l1_grid, l2_grid = l1_grid or L1_GRID, l2_grid or L2_GRID
+    comps = list(components) if components else [None]
+    done = {(r.get("n_components"), r["degree"], r["l1"], r["l2"]): r for r in _read_jsonl(cache_path)}
+    for c in comps:
+        for d in degrees:
+            if all((c, d, l1, l2) in done for l1 in l1_grid for l2 in l2_grid):
+                continue
+            t = time.perf_counter()
+            preds = fold_predictions(X_train, y_train, X_val, d, l1_grid, l2_grid, c)
+            k = preds.pop("k")
+            with open(cache_path, "a") as fh:
+                for (l1, l2), (p, n_iter, fit_s) in preds.items():
+                    rec = {"n_components": c, "k": k, "n_terms": n_terms(k, d), "degree": d, "l1": l1, "l2": l2,
+                           "n_iter": n_iter, "converged": n_iter < MAX_ITER, "fit_s": fit_s, **metrics(y_val, p)}
+                    done[(c, d, l1, l2)] = rec
+                    fh.write(json.dumps(rec) + "\n")
+            best = min(done[(c, d, l1, l2)]["MAE"] for l1 in l1_grid for l2 in l2_grid)
+            pca = "" if c is None else f"PCA {c} ({k} comp.) "
+            print(f"  [val] {pca}degree {d}: best validation MAE {best:.1f} ({time.perf_counter() - t:.0f}s)", flush=True)
+
+    trials = []
+    for c in comps:
+        for d in degrees:
+            for l1 in l1_grid:
+                for l2 in l2_grid:
+                    r = done[(c, d, l1, l2)]
+                    params = {"degree": d, "l1": l1, "l2": l2}
+                    if c is not None:
+                        params = {"n_components": c, **params}
+                    trials.append({"params": params, "val_MAE": r["MAE"], "val_RMSE": r["RMSE"], "val_R2": r["R2"],
+                                   "val_MAPE_%": r["MAPE_%"], "pca_k": r["k"], "n_terms": r["n_terms"],
+                                   "fit_s": r["fit_s"], "n_iter": r["n_iter"], "converged": r["converged"]})
+    grid = pd.DataFrame([{"i": i, "n_terms": t["n_terms"], "l1": t["params"]["l1"], "l2": t["params"]["l2"],
+                          "val_MAE": t["val_MAE"]} for i, t in enumerate(trials)])
+    best = select_config(grid, score="val_MAE", tolerance=TOLERANCE, simplicity=SIMPLICITY)
     return trials, dict(trials[int(best["i"])]["params"])

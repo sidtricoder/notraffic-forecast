@@ -10,8 +10,8 @@ Gain = MAE of the best baseline (`baseline_hour_dow_mean`, chosen on validation)
 | 2 | XGBoost | Boosting | 139.3 | 216.5 | 0.9880 | 5.73 | 4.19 | +127.9 [+104.2, +153.7] | 47.9 | 9/9 | 2.73 | 0.028 |
 | 3 | Gradient Boosting | Boosting | 152.8 | 233.1 | 0.9861 | 6.55 | 4.59 | +114.4 [+90.4, +140.1] | 42.8 | 9/9 | 23.90 | 0.006 |
 | 4 | Decision Tree | Tree | 153.1 | 237.8 | 0.9855 | 6.36 | 4.60 | +114.1 [+90.6, +139.6] | 42.7 | 9/9 | 0.40 | 0.004 |
-| 5 | Polynomial Regression (Elastic Net) | Polynomial | 153.6 | 233.2 | 0.9860 | 7.07 | 4.62 | +113.6 [+90.6, +137.9] | 42.5 | 9/9 | 89.39 | 0.532 |
-| 6 | PCA (32 comp.) + Polynomial Regression | PCA | 156.0 | 239.1 | 0.9853 | 7.16 | 4.69 | +111.2 [+88.9, +135.1] | 41.6 | 9/9 | 24.15 | 0.368 |
+| 5 | Polynomial Regression (Elastic Net) | Polynomial | 153.3 | 232.7 | 0.9861 | 7.02 | 4.61 | +113.9 [+90.7, +138.0] | 42.6 | 9/9 | 80.66 | 0.452 |
+| 6 | PCA (32 comp.) + Polynomial Regression | PCA | 158.1 | 241.3 | 0.9851 | 7.60 | 4.75 | +109.1 [+87.3, +132.7] | 40.8 | 9/9 | 37.89 | 0.256 |
 | 7 | AdaBoost.R2 | Boosting | 212.9 | 294.6 | 0.9777 | 10.93 | 6.40 | +54.3 [+29.2, +80.9] | 20.3 | 8/9 | 5.56 | 0.014 |
 | 8 | Baseline: hour x weekday mean | Baseline | 267.2 | 468.5 | 0.9437 | 11.57 | 8.03 | — | — | — | — | — |
 | 9 | Baseline: same hour last week | Baseline | 338.0 | 647.2 | 0.8925 | 13.55 | 10.16 | -70.9 [-107.2, -39.5] | -26.5 | 2/9 | — | — |

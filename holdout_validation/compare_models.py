@@ -1,10 +1,12 @@
 """Compare every model: the previous runs and the new holdout-tuned polynomial models.
 
 Nothing is refitted. Sources (read only):
-    previous models   docs/assets/models/results.csv                     validation + test rows, timings
-                      docs/assets/models/predictions/<name>_test.csv     test predictions
+    previous models   holdout_validation/cv_original/docs/assets/models/results.csv   validation + test rows, timings
+                          (snapshot taken before the main pipeline switched to the holdout-tuned models)
+                      docs/assets/models/predictions/<name>_test.csv     test predictions (tree models)
+                      holdout_validation/cv_original/docs/assets/models/predictions/   test predictions (5-fold-CV polynomial models)
                       results/preds/baseline_<b>.csv                     baseline test predictions
-                      results/<name>.json                                chosen settings (poly / PCA, 5-fold CV)
+                      holdout_validation/cv_original/results/<name>.json chosen settings (poly / PCA, 5-fold CV)
     new models        holdout_validation/results/<name>.json, results/preds/<name>.csv, *_by_degree.csv
 
 Every test metric is recomputed from the saved predictions on the same 6,503 hours of 2018
@@ -33,7 +35,9 @@ from src.evaluate import bootstrap_improvement, metrics  # noqa: E402
 from src.split import load_split  # noqa: E402
 
 BASE = "baseline_hour_dow_mean"
-OLD_RESULTS = ROOT / "docs" / "assets" / "models" / "results.csv"
+CV = HERE / "cv_original"  # the 5-fold-CV polynomial models, archived when the pipeline switched to holdout tuning
+CV_MODELS = ("poly_enet", "pca_poly_enet")
+OLD_RESULTS = CV / "docs" / "assets" / "models" / "results.csv"
 OLD_PREDS = ROOT / "docs" / "assets" / "models" / "predictions"
 
 # name -> (label, family, how it was tuned)
@@ -74,7 +78,8 @@ def _test_preds(name: str, y: pd.Series) -> pd.Series:
         df = pd.read_csv(ROOT / "results" / "preds" / f"{name}.csv", index_col=0, parse_dates=[0])
         s = df.loc[df["split"] == "test", "pred"]
     else:
-        s = pd.read_csv(OLD_PREDS / f"{name}_test.csv", index_col=0, parse_dates=[0])["pred"]
+        folder = CV / "docs" / "assets" / "models" / "predictions" if name in CV_MODELS else OLD_PREDS
+        s = pd.read_csv(folder / f"{name}_test.csv", index_col=0, parse_dates=[0])["pred"]
     s = s.reindex(y.index)
     assert s.notna().all(), f"{name}: test predictions do not cover the test hours"
     return s
@@ -99,7 +104,7 @@ def main() -> None:
             assert abs(t["MAE"] - m["MAE"]) < 1e-6, f"{name}: recomputed test MAE differs from the record"
             val = {"MAE": v["MAE"], "RMSE": v["RMSE"], "R2": v["R2"], "MAPE_%": v["MAPE_%"]}
             fit_s, pred_s = t.get("fit_s"), t.get("predict_s")
-            jpath = ROOT / "results" / f"{name}.json"
+            jpath = CV / "results" / f"{name}.json"
             params = json.loads(jpath.read_text())["best_params"] if name in ("poly_enet", "pca_poly_enet") else None
             pca_k = json.loads(jpath.read_text()).get("pca_components") if name == "pca_poly_enet" else None
             run = "previous"

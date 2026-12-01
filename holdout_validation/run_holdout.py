@@ -1,8 +1,9 @@
 """Polynomial Elastic Net and PCA + Polynomial Elastic Net, tuned on the 2017 validation year
 (no k-fold cross-validation).
 
-This is a separate experiment. The original models (``poly_enet`` and ``pca_poly_enet``,
-src/poly_enet.py, ADR-016) pick their settings by 5-fold CV on train and are left untouched.
+This is a separate experiment. When it was run, the main models (``poly_enet`` and ``pca_poly_enet``,
+src/poly_enet.py, ADR-016) picked their settings by 5-fold CV on train. Since 2026-12-01 the main pipeline
+uses this validation-year protocol (``poly_enet.val_tune``); the CV models are archived in ``cv_original/``.
 Everything this script writes goes into ``holdout_validation/``.
 
 Models

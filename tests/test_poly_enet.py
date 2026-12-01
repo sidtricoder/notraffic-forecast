@@ -142,3 +142,39 @@ def test_folds_are_contiguous_blocks_in_time_order(tmp_path, monkeypatch):
     poly_enet.cv_tune(X, y, tmp_path / "cv.jsonl", degrees=[1], l1_grid=[1.0], l2_grid=[0.0])
     assert np.array_equal(np.concatenate(held_out), np.arange(100))  # in order, each row once
     assert all(np.array_equal(h, np.arange(h[0], h[-1] + 1)) for h in held_out)
+
+
+def test_val_tune_picks_degree_2_for_a_quadratic_target_and_resumes_from_cache(tmp_path):
+    X, y = _data()
+    Xtr, ytr, Xva, yva = X.iloc[:300], y.iloc[:300], X.iloc[300:], y.iloc[300:]
+    cache = tmp_path / "val.jsonl"
+    kw = dict(degrees=[1, 2, 3], l1_grid=[1.0, 0.1], l2_grid=[0.0, 0.01])
+    trials, params = poly_enet.val_tune(Xtr, ytr, Xva, yva, cache, **kw)
+    assert params["degree"] == 2  # degree 3 is no better on validation, so the simpler degree wins
+    assert len(trials) == 3 * 2 * 2 and len(cache.read_text().splitlines()) == 3 * 2 * 2
+    assert all({"val_MAE", "n_terms", "converged"} <= set(t) for t in trials)
+    again, params2 = poly_enet.val_tune(Xtr, ytr, Xva, yva, cache, **kw)  # cached: nothing is refitted
+    assert len(cache.read_text().splitlines()) == 3 * 2 * 2
+    assert params2 == params and again == trials
+
+
+def test_val_tune_fits_on_train_only_and_scores_on_validation(tmp_path, monkeypatch):
+    X, y = _data(n=100)
+    calls = []
+    real = poly_enet.fold_predictions
+
+    def spy(Xa, ya, Xb, *args):
+        calls.append((Xa.index.to_numpy(), Xb.index.to_numpy()))
+        return real(Xa, ya, Xb, *args)
+
+    monkeypatch.setattr(poly_enet, "fold_predictions", spy)
+    poly_enet.val_tune(X.iloc[:70], y.iloc[:70], X.iloc[70:], y.iloc[70:], tmp_path / "val.jsonl",
+                       degrees=[1], l1_grid=[1.0], l2_grid=[0.0])
+    assert len(calls) == 1
+    assert np.array_equal(calls[0][0], np.arange(70)) and np.array_equal(calls[0][1], np.arange(70, 100))
+
+
+def test_registry_tunes_the_polynomial_models_on_validation():
+    from src.models import MODELS
+    assert MODELS["poly_enet"]["tune"] is poly_enet.val_tune
+    assert MODELS["pca_poly_enet"]["tune"].func is poly_enet.val_tune
