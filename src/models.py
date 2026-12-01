@@ -10,7 +10,8 @@ Decisions: docs/Decisions/ADR-010 Evaluation Protocol.md, ADR-011 Decision Tree.
 - ``stochastic``: whether the seed changes the fit (then the final model is run with 3 seeds)
 - ``family``: grouping in the results table
 - ``tune`` (optional): ``tune(X_train, y_train, cache_path) -> (trials, params)`` replaces the
-  default random search scored on validation (used by ``poly_enet`` for k-fold CV)
+  default random search scored on validation (used by the polynomial models to score their
+  full grid on validation and select with the ADR-010 simplicity rule)
 
 Scaling and PCA live *inside* each pipeline, so they are fitted on the training
 data of each fit only (no leakage into validation or test).
@@ -55,15 +56,15 @@ PCA_VARIANCE = [0.80, 0.90, 0.95, 0.99, 0.999]  # pca_poly_enet: share of the va
 
 
 MODELS = {
-    # tuned by 5-fold CV on train instead of the validation year (src/poly_enet.py, ADR-016)
+    # full grid fitted on train and scored on the 2017 validation year (src/poly_enet.py, ADR-016)
     "poly_enet": dict(
-        family="Polynomial + Elastic Net", build=poly_enet.build, tune=poly_enet.cv_tune, stochastic=False,
+        family="Polynomial + Elastic Net", build=poly_enet.build, tune=poly_enet.val_tune, stochastic=False,
         space={"degree": poly_enet.DEGREES, "l1": poly_enet.L1_GRID, "l2": poly_enet.L2_GRID},  # full grid, all searched
     ),
     # the same with PCA before the expansion; PCA keeps enough components for a share of the variance
     "pca_poly_enet": dict(
         family="PCA", build=poly_enet.build, stochastic=False,
-        tune=partial(poly_enet.cv_tune, components=PCA_VARIANCE),
+        tune=partial(poly_enet.val_tune, components=PCA_VARIANCE),
         space={"n_components": PCA_VARIANCE, "degree": poly_enet.DEGREES, "l1": poly_enet.L1_GRID,
                "l2": poly_enet.L2_GRID},
     ),

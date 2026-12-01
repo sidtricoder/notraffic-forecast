@@ -52,7 +52,7 @@ Run every command from the repository root with the virtual environment active. 
 5. `python -m pytest tests -q` runs the leakage and correctness checks for features, split, evaluation, target wrapper and UI helpers.
 
 ### 2. Models
-Each model is tuned on validation (2017) only (the two polynomial models by 5-fold cross-validation on 2012–2016 instead), refitted on train + validation, and scored once on test (2018), using the shared protocol in `src/evaluate.py` (ADR-010). Each run upserts its rows into `docs/assets/models/results.csv`, writes `docs/assets/models/predictions/<model>_test.csv`, and saves `models/<model>.joblib` + `.json` for the UI.
+Each model is tuned on validation (2017) only, refitted on train + validation, and scored once on test (2018), using the shared protocol in `src/evaluate.py` (ADR-010). Each run upserts its rows into `docs/assets/models/results.csv`, writes `docs/assets/models/predictions/<model>_test.csv`, and saves `models/<model>.joblib` + `.json` for the UI.
 
 | Step | Command / notebook | Model | Approx. time |
 |---|---|---|---|
@@ -61,7 +61,7 @@ Each model is tuned on validation (2017) only (the two polynomial models by 5-fo
 | 8 | `notebooks/04_adaboost.ipynb` | AdaBoost.R2 (ADR-014) | a few min |
 | 9 | `notebooks/05_gradient_boosting.ipynb` | Gradient Boosting (ADR-014) | a few min |
 | 10 | `notebooks/06_xgboost.ipynb` | XGBoost (CPU histogram) | ~1 min |
-| 11 | `python -m src.train --models poly_enet pca_poly_enet` | Polynomial Regression (Elastic Net) with and without PCA, tuned by 5-fold CV (ADR-016) | ~1 h |
+| 11 | `python -m src.train --models poly_enet pca_poly_enet` | Polynomial Regression (Elastic Net) with and without PCA, tuned on the 2017 validation year (ADR-016) | ~25 min (the degree-3 fits need more than 8 GB of RAM) |
 
 Run the notebooks one at a time. `python -m src.train --report` rebuilds `results/benchmark.md` and the dashboard export without refitting.
 
@@ -82,7 +82,9 @@ These notebooks read the saved predictions and do not change any benchmark resul
 17. `streamlit run app/app.py` launches the live forecast and what-if simulator, the benchmark tables, the error analysis and the explainability tabs. It loads every model found in `models/`.
 
 ### Report
-The project report is `docs/Report/NoTraffic_Report.pdf`. Rebuild it with `python docs/Report/build_report.py` (needs `pip install reportlab`; uses the Windows Arial and Consolas fonts).
+The project report is `docs/Report/NoTraffic_Report.pdf`. Rebuild it with `python docs/Report/build_report.py` (needs `pip install reportlab`; uses the Windows Arial and Consolas fonts, or the metric-compatible Liberation fonts on Linux).
+
+The polynomial models were first tuned by 5-fold cross-validation and then moved to the validation-year protocol (ADR-016). The earlier models, the comparison of the two tuning methods and the report built with each are kept in `holdout_validation/` (see its `README.md`).
 
 Loading a split in a notebook:
 ```python
@@ -98,8 +100,8 @@ X_abl, _, _ = load_split("train", exclude=["weather"])        # ablation by grou
 | XGBoost | 139.3 | 216.5 | 0.988 | 5.73 |
 | Gradient Boosting | 152.8 | 233.1 | 0.986 | 6.55 |
 | Decision Tree | 153.1 | 237.8 | 0.985 | 6.36 |
-| Polynomial Regression (Elastic Net) | 153.6 | 233.2 | 0.986 | 7.07 |
-| PCA + Polynomial Regression | 156.0 | 239.1 | 0.985 | 7.16 |
+| Polynomial Regression (Elastic Net) | 153.3 | 232.7 | 0.986 | 7.02 |
+| PCA + Polynomial Regression | 158.1 | 241.3 | 0.985 | 7.60 |
 | AdaBoost.R2 | 212.9 | 294.6 | 0.978 | 10.93 |
 | Best baseline (hour × weekday mean) | 267.2 | 468.5 | 0.944 | 11.57 |
 

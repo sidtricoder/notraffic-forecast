@@ -4,7 +4,8 @@ For each model:
 1. Tune: ``N_ITER`` random settings from ``MODELS[name]["space"]``. Each is fitted on
    **train** (2012-16) and scored on **validation** (2017). The best validation MAE wins.
    The test set is never used here. A model whose registry entry has ``tune`` brings its
-   own selection instead (``poly_enet``: 5-fold CV on train, ``src/poly_enet.py``).
+   own search instead (the polynomial models score their full grid on validation and pick
+   the simplest setting within 1% of the best, ``src/poly_enet.py``).
 2. Final fit: the chosen settings are refitted on **train + validation** and scored
    once on **test** (2018). Stochastic models are refitted with seeds 0, 1, 2 and
    reported as mean ± std. The seed-0 model is saved.
@@ -101,11 +102,11 @@ def run_model(name: str, data, n_iter: int = N_ITER) -> dict:
     else:
         spec = MODELS[name]
 
-    # 1. tune: the model's own routine (e.g. k-fold CV on train) or, by default,
-    #    random search fitted on train and scored on val
+    # 1. tune: the model's own routine (the polynomial models' full grid) or, by default,
+    #    random search; either way fitted on train and scored on val
     if "tune" in spec:
-        trials, params = spec["tune"](Xtr, ytr, _cache(name, "cv.jsonl"))
-        print(f"  [{name}] chosen by CV: {params}", flush=True)
+        trials, params = spec["tune"](Xtr, ytr, Xva, yva, _cache(name, "val_trials.jsonl"))
+        print(f"  [{name}] chosen on validation: {params}", flush=True)
     else:
         space = spec["space"]
         candidates = list(ParameterSampler(space, n_iter=n_iter, random_state=RANDOM_STATE)) if space else [{}]

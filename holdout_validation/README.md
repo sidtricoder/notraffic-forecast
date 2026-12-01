@@ -1,5 +1,10 @@
 # Holdout-validation experiment: polynomial and PCA models without cross-validation
 
+> **Status (2026-12-01):** the main pipeline now uses this protocol. `python -m src.train --models poly_enet pca_poly_enet`
+> tunes both polynomial models on the 2017 validation year (`src/poly_enet.py: val_tune`) and reproduces the models in this
+> folder (test predictions equal to within 2e-7). The earlier 5-fold-CV models, their predictions and every analysis file
+> and report built with them were archived in `cv_original/` before being replaced, so this comparison can still be rerun.
+
 The original `poly_enet` and `pca_poly_enet` models (`src/poly_enet.py`, ADR-016) choose their settings by
 **5-fold cross-validation on train (2012–16)**. This folder holds a separate copy of the same two models that
 chooses its settings on the **2017 validation year only**: one fit on train, one score on 2017, no folds. The tree
@@ -50,3 +55,5 @@ python holdout_validation/compare_models.py   # comparison.md / comparison.csv
 | `results/preds/<model>.csv` | Validation and test predictions |
 | `models/<model>.joblib` | Final fitted models (train + validation) |
 | `cache/` | Resumable intermediate results |
+| `cv_original/` | Archive of the 5-fold-CV polynomial models and everything built with them (models, predictions, results, analysis CSVs and figures, notebooks 07-10, report), copied from the main pipeline before it switched |
+| `report/` | The project report rebuilt with these two models in place of the CV ones (`report/README.md`) |
